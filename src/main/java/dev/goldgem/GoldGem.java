@@ -32,23 +32,31 @@ public class GoldGem implements ModInitializer {
             Fx.command("team modify gg_mark color gold");
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            server.getPlayerList().getPlayers().forEach(Passives::restore);
             Fx.shutdown();
             Data.save();
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int time = server.getTickCount();
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (Passives.isPhasing(p)) continue; // outside reality: nothing changes
                 Passives.tick(p, time);
                 Powers.tick(p, time);
             }
             if (time % 5 == 0) Powers.maintainMarks();
             Fx.tick();
         });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> Passives.restore(handler.getPlayer()));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> Passives.forget(handler.getPlayer()));
 
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> !Passives.blocksProjectile(entity, source));
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+                !Passives.blocksProjectile(entity, source) && !Passives.shielded(entity, source));
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
-            if (entity instanceof ServerPlayer p) Powers.stripCompass(p);
+            if (entity instanceof ServerPlayer p) {
+                if (Passives.saviour(p, source)) return false;
+                Passives.restore(p); // never respawn stuck as a spectator
+                Powers.stripCompass(p);
+            }
             return true;
         });
         ServerLivingEntityEvents.AFTER_DEATH.register(Passives::onDeath);

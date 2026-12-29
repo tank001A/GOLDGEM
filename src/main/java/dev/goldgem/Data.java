@@ -13,7 +13,11 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class Data {
     public static final class Mark { String name; long markedAt; long glowUntil; String oldTeam; boolean glowing; }
     public static final class Holder {
-        int hearts, streak;
+        int hearts, streak, saves;
+        boolean flight; // flight was granted by the Gem
+        String phaseMode; // game mode to return to while phased out of reality
+        boolean phaseFlying;
+        double phaseX, phaseY, phaseZ;
         long raylerAt, blitzAt, ladderAt; // real time, milliseconds
         Map<String, Mark> marks = new HashMap<>();
     }

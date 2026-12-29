@@ -1,7 +1,12 @@
 package dev.goldgem;
 
 import java.util.*;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.Identifier;
@@ -19,6 +24,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
 public final class Passives {
@@ -40,6 +46,7 @@ public final class Passives {
         Aura aura = AURAS.get(p.getUUID());
         if (!active) {
             if (aura != null) sleep(p, aura);
+            unfly(p);
             hearts(p, 0);
             return;
         }
@@ -50,6 +57,7 @@ public final class Passives {
             awaken(p);
         }
         hearts(p, Data.of(p.getUUID()).hearts);
+        blessing(p, time);
         midas(p, aura);
         infinity(p, aura, time);
         orrery(p, time);
@@ -61,13 +69,17 @@ public final class Passives {
         AURAS.remove(p.getUUID());
         for (Frozen fr : aura.frozen.values()) release(fr.entity);
         aura.frozen.clear();
+        unbless(p, MobEffects.STRENGTH);
+        unbless(p, MobEffects.SPEED);
         Vec3 c = p.position().add(0, 1, 0);
         Fx.shatter(level, c, 10, 1.6, "gold_block");
         Fx.sound(level, c, "block.beacon.deactivate", 1, 1.3f);
     }
     static void forget(ServerPlayer p) {
         Aura aura = AURAS.get(p.getUUID());
+        restore(p);
         if (aura != null) sleep(p, aura);
+        unfly(p);
     }
 
     // ---------- awakening cinematic ----------
@@ -134,6 +146,164 @@ public final class Passives {
         for (int i = 0; i < 5; i++) {
             Fx.p(level, Fx.WHITE, Fx.orbit(crown.add(0, 0.18, 0), new Vec3(0, 1, 0), 0.38, t + i * 1.2566), 1, 0, 0);
         }
+    }
+
+    // ---------- Blessing of Light ----------
+    private static void blessing(ServerPlayer p, int time) {
+        bless(p, MobEffects.STRENGTH, 1);
+        bless(p, MobEffects.SPEED, 0);
+        if (p.isCreative()) return;
+        if (hasElytra(p)) { unfly(p); return; }
+        Data.Holder data = Data.of(p.getUUID());
+        if (!p.getAbilities().mayfly) {
+            p.getAbilities().mayfly = true;
+            p.onUpdateAbilities();
+            data.flight = true;
+            Data.save();
+        }
+        if (data.flight && p.getAbilities().flying && time % 2 == 0) { // wings of light
+            Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
+            Vec3 side = new Vec3(-look.z, 0, look.x);
+            Vec3 back = p.position().add(0, 1.3, 0).subtract(look.scale(0.4));
+            double flap = Math.sin(time * 0.25) * 0.35;
+            for (int s = -1; s <= 1; s += 2) {
+                for (int i = 1; i <= 9; i++) {
+                    Vec3 bone = back.add(side.scale(s * i * 0.24)).add(0, Math.sin(i / 9.0 * Math.PI) * 0.7 + flap * i / 9, 0);
+                    Fx.p(p.level(), Fx.GOLD, bone, 1, 0, 0);
+                    if (i % 2 == 1) Fx.line(p.level(), Fx.WHITE, bone, bone.add(0, -0.3 - i * 0.09, 0), 0.2);
+                }
+            }
+        }
+    }
+    private static void bless(ServerPlayer p, Holder<MobEffect> effect, int amplifier) {
+        MobEffectInstance now = p.getEffect(effect);
+        if (now == null || now.getAmplifier() < amplifier || (now.getAmplifier() == amplifier && now.getDuration() < 220)) {
+            p.addEffect(new MobEffectInstance(effect, 300, amplifier, true, false, true));
+        }
+    }
+    private static void unbless(ServerPlayer p, Holder<MobEffect> effect) {
+        MobEffectInstance now = p.getEffect(effect);
+        if (now != null && now.isAmbient() && now.getDuration() <= 300) p.removeEffect(effect);
+    }
+    private static boolean hasElytra(ServerPlayer p) {
+        if (p.containerMenu.getCarried().is(Items.ELYTRA)) return true;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            if (p.getInventory().getItem(i).is(Items.ELYTRA)) return true;
+        }
+        return false;
+    }
+    private static void unfly(ServerPlayer p) {
+        Data.Holder data = Data.of(p.getUUID());
+        if (!data.flight) return;
+        data.flight = false;
+        Data.save();
+        if (p.isCreative() || p.isSpectator()) return;
+        p.getAbilities().mayfly = false;
+        p.getAbilities().flying = false;
+        p.onUpdateAbilities();
+    }
+
+    // ---------- Saviour Syndrome ----------
+    private static final Set<UUID> PHASING = new HashSet<>();
+
+    /** Untouchable while phased out, and never hurt by falling. */
+    static boolean shielded(LivingEntity victim, DamageSource source) {
+        return victim instanceof ServerPlayer p && (PHASING.contains(p.getUUID())
+                || (Gem.active(p) && source.is(DamageTypeTags.IS_FALL)));
+    }
+    /** Called on fatal damage. Returns true if the Gem refuses to let go. */
+    static boolean saviour(ServerPlayer p, DamageSource source) {
+        if (!isGemHeld(p) || source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) return false;
+        Data.Holder data = Data.of(p.getUUID());
+        if (data.saves >= 5) return false;
+        data.saves++;
+        Data.save();
+        p.setHealth(p.getMaxHealth());
+        p.clearFire();
+        p.removeEffect(MobEffects.WITHER);
+        p.removeEffect(MobEffects.POISON);
+        PHASING.add(p.getUUID());
+        phase(p);
+        vanish(p, data);
+        Fx.bar(p, "The Gem refuses your death. " + (5 - data.saves) + " left.");
+        return true;
+    }
+    static boolean isPhasing(ServerPlayer p) { return PHASING.contains(p.getUUID()); }
+
+    /** Spectator mode removes the whole body, armour and items from everyone else's world. */
+    private static void vanish(ServerPlayer p, Data.Holder data) {
+        data.phaseMode = p.gameMode.getGameModeForPlayer().name();
+        data.phaseFlying = p.getAbilities().flying;
+        data.phaseX = p.getX();
+        data.phaseY = p.getY();
+        data.phaseZ = p.getZ();
+        Data.save(); // so a crash or logout can never leave someone stuck outside reality
+        p.setGameMode(GameType.SPECTATOR);
+    }
+    /** Puts a phased player back exactly where they were. Safe to call at any time. */
+    static void restore(ServerPlayer p) {
+        PHASING.remove(p.getUUID());
+        Data.Holder data = Data.of(p.getUUID());
+        if (data.phaseMode == null) return;
+        p.teleportTo(data.phaseX, data.phaseY, data.phaseZ);
+        p.setGameMode(GameType.valueOf(data.phaseMode));
+        p.resetFallDistance();
+        if (data.phaseFlying && (data.flight || p.isCreative())) {
+            p.getAbilities().mayfly = true;
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }
+        data.phaseMode = null;
+        Data.save();
+    }
+    private static boolean isGemHeld(ServerPlayer p) { return !p.isSpectator() && Gem.isGem(p.getOffhandItem()); }
+
+    /** Burst into light, hang outside reality, then knit back together. */
+    private static void phase(ServerPlayer p) {
+        ServerLevel level = p.level();
+        Vec3 start = p.position().add(0, 1, 0);
+        Fx.flash(level, start);
+        Fx.star(level, start, 4, 80);
+        Fx.shatter(level, start, 30, 5, "gold_block");
+        Fx.shatter(level, start, 20, 3.5, "quartz_block");
+        Fx.p(level, ParticleTypes.END_ROD, start, 120, 0.3, 0.35);
+        Fx.sound(level, start, "block.glass.break", 3, 0.5f);
+        Fx.sound(level, start, "item.totem.use", 2, 1.4f);
+        Fx.sound(level, start, "block.beacon.deactivate", 2, 1.8f);
+        Vec3 feet = p.position();
+        // the tear in reality left behind
+        String rift = Fx.block(level, start, "white_stained_glass", new Vec3(0.9, 3.6, 0.05), Fx.spin(0, 0, 0.25), false, 40);
+        Fx.later(20, () -> Fx.morph(rift, Vec3.ZERO, new Vec3(0.02, 6, 0.02), Fx.spin(0, 3.14, 0.25), false, 19));
+        Fx.task(age -> {
+            if (p.isRemoved() || p.level() != level) { restore(p); return false; }
+            Vec3 c = feet.add(0, 1, 0);
+            if (age < 40) {
+                if (p.position().distanceToSqr(feet) > 0.25) p.teleportTo(feet.x, feet.y, feet.z); // no wandering
+                double r = 4 * (1 - age / 40.0);
+                for (int k = 0; k < 3; k++) {
+                    Fx.ring(level, k == 1 ? Fx.WHITE : Fx.GOLD, c, new Vec3(Math.sin(k * 2.1), 0.6, Math.cos(k * 2.1)).normalize(),
+                            r + 0.3, 14, age * 0.3);
+                }
+                if (age == 20) {
+                    for (int i = 0; i < 24; i++) { // fragments flying home
+                        double a = i * Math.PI / 12, h = (i % 5) - 2;
+                        Vec3 out = new Vec3(Math.cos(a) * 4, h, Math.sin(a) * 4);
+                        String shard = Fx.block(level, c.add(out), i % 2 == 0 ? "gold_block" : "quartz_block",
+                                new Vec3(0.35, 0.7, 0.12), Fx.spin(a, h, 0), false, 22);
+                        Fx.later(2, () -> Fx.morph(shard, out.scale(-1), new Vec3(0.05, 0.05, 0.05), Fx.spin(a + 3, h, 3), false, 18));
+                    }
+                    Fx.sound(level, c, "block.respawn_anchor.charge", 2, 1.6f);
+                }
+                return true;
+            }
+            restore(p);
+            Fx.star(level, c, 3, 60);
+            Fx.line(level, Fx.BIG_GOLD, feet, feet.add(0, 25, 0), 0.5);
+            Fx.ring(level, Fx.WHITE, feet.add(0, 0.2, 0), new Vec3(0, 1, 0), 4, 90, 0);
+            Fx.light(level, c, 30);
+            Fx.sound(level, c, "block.bell.resonate", 3, 1.2f);
+            return false;
+        });
     }
 
     // ---------- Midas Touch ----------
@@ -276,6 +446,7 @@ public final class Passives {
         Data.Holder mine = Data.of(victim.getUUID());
         mine.hearts = 0; // hearts and streak never survive death
         mine.streak = 0;
+        mine.saves = 0; // Saviour Syndrome refills after a true death
         Data.save();
         if (!(source.getEntity() instanceof ServerPlayer killer) || killer == victim || !Gem.active(killer)) return;
         Data.Holder data = Data.of(killer.getUUID());

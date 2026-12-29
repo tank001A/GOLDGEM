@@ -424,7 +424,8 @@ public final class Powers {
             Fx.light(level, c, 14);
             Fx.sound(level, c, "item.trident.thunder", 2, 1.2f + hit * 0.3f);
             Fx.sound(level, c, "block.anvil.land", 1, 0.6f);
-            target.hurtServer(level, radiance(level, p), hit == 2 ? 8 : 5); // 18 in total
+            if (hit == 2) wear(target, 0.34f); // before the damage, so a fatal blow drops worn armour
+            target.hurtServer(level, radiance(level, p), hit == 2 ? 24 : 6); // 36 in total
             if (hit < 2) {
                 push(level, target, new Vec3(0, 0.95, 0));
                 return true;
@@ -535,21 +536,27 @@ public final class Powers {
         Fx.shatter(level, base.add(0, 8, 0), 40, 10, "white_stained_glass");
         for (ServerPlayer o : level.players()) {
             if (o == p || o.position().distanceTo(base) > 50) continue;
-            for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
-                ItemStack armor = o.getItemBySlot(slot);
-                if (armor.isEmpty() || !armor.isDamageableItem()) continue;
-                int damage = armor.getDamageValue() + armor.getMaxDamage() / 2;
-                if (damage >= armor.getMaxDamage()) armor.shrink(1);
-                else armor.setDamageValue(damage);
-            }
+            wear(o, 0.5f);
             Fx.line(level, Fx.FADE, o.position().add(0, 1, 0), base.add(0, 20, 0), 0.6); // light siphoned away
             Fx.star(level, o.position().add(0, 1, 0), 1.2, 28);
+        }
+    }
+
+    /** Removes a fraction of each worn piece's maximum durability. */
+    private static void wear(LivingEntity e, float fraction) {
+        for (EquipmentSlot slot : new EquipmentSlot[] { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET }) {
+            ItemStack armor = e.getItemBySlot(slot);
+            if (armor.isEmpty() || !armor.isDamageableItem()) continue;
+            int damage = armor.getDamageValue() + (int) (armor.getMaxDamage() * fraction);
+            if (damage >= armor.getMaxDamage()) armor.shrink(1);
+            else armor.setDamageValue(damage);
         }
     }
 
     static void reset(ServerPlayer p) {
         Data.Holder data = Data.of(p.getUUID());
         data.raylerAt = data.blitzAt = data.ladderAt = 0;
+        data.saves = 0;
         for (Data.Mark m : data.marks.values()) m.markedAt = -MARK_COOLDOWN;
         Data.save();
     }

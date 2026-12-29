@@ -21,6 +21,11 @@ Not yet compiled or tested. The first build may report errors.
 | Jacob's Ladder | Hold a golden carrot, look at a player (50 blocks), sneak |
 | Random Misfortune | Automatic, every 30 to 90 seconds with players within 20 blocks |
 
+## Added in 1.1.0
+- Saviour Syndrome: 5 death saves, refilled after a true death. `/kill` and the void are not blocked.
+- Blessing of Light: Strength II, Speed I, no fall damage, flight while no elytra is carried.
+- Gilded Blitz: 36 damage (6, 6, 24) and 34% armor durability.
+
 ## Choices made
 - Third kill in a row removes all Gem hearts and resets the streak.
 - Certain State is 0.1%.
