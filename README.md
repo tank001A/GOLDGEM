@@ -32,3 +32,8 @@ Not yet compiled or tested. The first build may report errors.
 - Rayler radius is 40 (widening from the hands), 3 s charge, 15 s beam.
 - Jacob's Ladder lasts 6 s with a 5 minute cooldown.
 - Gem damage ignores armor, so the heart numbers are exact.
+
+## 1.3.0: Shard of Light
+Put the Gold Gem, a dragon egg and an enchanted mace (nothing else) into a crafting table.
+The ritual starts by itself. The Shard keeps every Gem ability, has no Mark of the Beast cooldown
+and has no Rayler. Testing shortcut: `/goldgem shard <player>`.

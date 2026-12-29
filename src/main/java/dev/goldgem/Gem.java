@@ -20,6 +20,14 @@ public final class Gem {
         return stack;
     }
     public static ItemStack create() { return tagged(new ItemStack(Items.GOLD_INGOT), "gold_gem", "GOLD GEM"); }
+    public static ItemStack createShard() {
+        ItemStack s = tagged(new ItemStack(Items.GOLD_INGOT), "gold_gem", "SHARD OF LIGHT");
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("gold_gem", true); // keeps every Gem ability
+        tag.putBoolean("light_shard", true);
+        s.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return s;
+    }
     public static ItemStack compass() { return tagged(new ItemStack(Items.COMPASS), "gold_compass", "Compass of the Marked"); }
 
     private static boolean has(ItemStack s, String key) {
@@ -28,6 +36,9 @@ public final class Gem {
     }
     public static boolean isGem(ItemStack s) { return !s.isEmpty() && has(s, "gold_gem"); }
     public static boolean isCompass(ItemStack s) { return !s.isEmpty() && has(s, "gold_compass"); }
+
+    public static boolean isShard(ItemStack s) { return !s.isEmpty() && has(s, "light_shard"); }
+    public static boolean shard(ServerPlayer p) { return active(p) && isShard(p.getOffhandItem()); }
 
     /** The one rule: nothing works unless the Gem is in the offhand. */
     public static boolean active(ServerPlayer p) {

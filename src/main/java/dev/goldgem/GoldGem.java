@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 public class GoldGem implements ModInitializer {
@@ -42,6 +43,7 @@ public class GoldGem implements ModInitializer {
                 if (Passives.isPhasing(p)) continue; // outside reality: nothing changes
                 Passives.tick(p, time);
                 Powers.tick(p, time);
+                Ritual.tick(p);
             }
             if (time % 5 == 0) Powers.maintainMarks();
             Fx.tick();
@@ -75,6 +77,7 @@ public class GoldGem implements ModInitializer {
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (!(player instanceof ServerPlayer p) || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+            if (level.getBlockState(hit.getBlockPos()).is(Blocks.CRAFTING_TABLE)) Ritual.TABLES.put(p.getUUID(), hit.getBlockPos());
             if (Powers.wantsRayler(p)) { Powers.rayler(p); return InteractionResult.SUCCESS; }
             if (Gem.isCompass(p.getMainHandItem())) { Powers.openCompass(p); return InteractionResult.SUCCESS; }
             return InteractionResult.PASS;
@@ -101,6 +104,11 @@ public class GoldGem implements ModInitializer {
                 .then(Commands.literal("give").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("player", EntityArgument.player()).executes(ctx -> {
                             EntityArgument.getPlayer(ctx, "player").getInventory().add(Gem.create());
+                            return 1;
+                        })))
+                .then(Commands.literal("shard").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(Commands.argument("player", EntityArgument.player()).executes(ctx -> {
+                            EntityArgument.getPlayer(ctx, "player").getInventory().add(Gem.createShard());
                             return 1;
                         })))
                 .then(Commands.literal("reset").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))

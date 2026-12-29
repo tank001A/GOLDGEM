@@ -60,7 +60,7 @@ public final class Powers {
         else a.removeModifier(id);
     }
     static boolean wantsRayler(ServerPlayer p) {
-        return Gem.active(p) && p.isShiftKeyDown() && p.getMainHandItem().isEmpty();
+        return Gem.active(p) && !Gem.shard(p) && p.isShiftKeyDown() && p.getMainHandItem().isEmpty();
     }
 
     static void tick(ServerPlayer p, int time) {
@@ -89,7 +89,7 @@ public final class Powers {
         long now = Fx.server.overworld().getGameTime();
         Data.Holder data = Data.of(p.getUUID());
         Data.Mark old = data.marks.get(victim.getUUID().toString());
-        if (old != null && now - old.markedAt < MARK_COOLDOWN) {
+        if (old != null && !Gem.shard(p) && now - old.markedAt < MARK_COOLDOWN) {
             Fx.bar(p, "That soul can be marked again in " + ((MARK_COOLDOWN - (now - old.markedAt)) / 24000 + 1) + " days");
             return true;
         }
@@ -101,6 +101,7 @@ public final class Powers {
         if (old != null && "gg_mark".equals(mark.oldTeam)) mark.oldTeam = old.oldTeam;
         data.marks.put(victim.getUUID().toString(), mark);
         Data.save();
+        if (Gem.shard(p)) Shards.eye(p, victim);
         theEye(p, victim);
         return true;
     }
@@ -179,6 +180,7 @@ public final class Powers {
         ServerPlayer v = Fx.server.getPlayerList().getPlayerByName(name);
         if (!marked || v == null) { Fx.bar(p, "That soul is beyond reach"); return; }
         fold(p.level(), p.position().add(0, 1, 0));
+        if (Gem.shard(p)) { Shards.gate(p.level(), p.position().add(0, 1, 0)); Shards.gate(v.level(), v.position().add(0, 1, 0)); }
         Vec3 to = v.position();
         Fx.in(v.level(), "tp " + p.getScoreboardName() + " " + Fx.f(to.x) + " " + Fx.f(to.y) + " " + Fx.f(to.z));
         fold(v.level(), to.add(0, 1, 0));
@@ -211,6 +213,7 @@ public final class Powers {
         if (time < next) return;
         if (nearby(p).isEmpty()) { MISFORTUNE.put(p.getUUID(), (long) time + 100); return; }
         MISFORTUNE.put(p.getUUID(), (long) time + 600 + RANDOM.nextInt(1200));
+        if (Gem.shard(p)) Shards.dial(p);
         wheel(p);
     }
     /** A giant roulette wheel of fate spins beneath everyone's feet, slows, and breaks. */
@@ -420,6 +423,7 @@ public final class Powers {
             Fx.line(level, Fx.BIG_GOLD, from.add(0, 1, 0), to.add(0, 1, 0), 0.3);
             Fx.line(level, Fx.WHITE, from.add(0, 1.3, 0), to.add(0, 1.3, 0), 0.2);
             Fx.star(level, c, 2 + hit, 40 + hit * 20);
+            if (Gem.shard(p)) Shards.slash(level, c, to.subtract(from), hit);
             Fx.ring(level, Fx.WHITE, c, to.subtract(from).normalize(), 2.5, 56, 0);
             Fx.light(level, c, 14);
             Fx.sound(level, c, "item.trident.thunder", 2, 1.2f + hit * 0.3f);
@@ -431,6 +435,7 @@ public final class Powers {
                 return true;
             }
             push(level, target, new Vec3(0, -1.5, 0));
+            if (Gem.shard(p)) Shards.heavenfall(level, t);
             judgement(level, c);
             p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100, 0, false, false));
             CASTING.remove(p.getUUID());
@@ -487,6 +492,7 @@ public final class Powers {
         Data.save();
         ServerPlayer target = found;
         Vec3 base = target.position();
+        if (Gem.shard(p)) Shards.cathedral(p, level, base);
         target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 120, 1));
         Vec3 thin = new Vec3(5, 0.01, 5), tall = new Vec3(5, 80, 5);
         String outer = Fx.block(level, base, "white_stained_glass", thin, Fx.spin(0, 0, 0), false, 130);

@@ -31,11 +31,12 @@ public final class Passives {
     private static final Identifier HEARTS = Identifier.fromNamespaceAndPath("goldgem", "hearts");
     private static final Random RANDOM = new Random();
 
-    private static final class Frozen { Projectile entity; Vec3 pos; }
+    private static final class Frozen { Projectile entity; Vec3 pos; Geo.Model ward; }
     private static final class Aura {
         final Map<UUID, Frozen> frozen = new LinkedHashMap<>();
         int apples;
         int overflow = -1;
+        Shards.Regalia regalia;
     }
     private static final Map<UUID, Aura> AURAS = new HashMap<>();
 
@@ -60,15 +61,31 @@ public final class Passives {
         blessing(p, time);
         midas(p, aura);
         infinity(p, aura, time);
-        orrery(p, time);
+        if (Gem.shard(p)) {
+            if (aura.regalia != null && aura.regalia.lost(p)) shed(aura);
+            if (aura.regalia == null) aura.regalia = Shards.regalia(p);
+            aura.regalia.update(p, time);
+        } else {
+            shed(aura);
+            orrery(p, time);
+        }
+    }
+
+    private static void shed(Aura aura) {
+        if (aura.regalia != null) aura.regalia.kill();
+        aura.regalia = null;
+    }
+    private static void unward(Frozen fr) {
+        if (fr.ward != null) fr.ward.kill();
     }
 
     /** Called when the Gem leaves the offhand. Everything is stripped. */
     static void sleep(ServerPlayer p, Aura aura) {
         ServerLevel level = p.level();
         AURAS.remove(p.getUUID());
-        for (Frozen fr : aura.frozen.values()) release(fr.entity);
+        for (Frozen fr : aura.frozen.values()) { release(fr.entity); unward(fr); }
         aura.frozen.clear();
+        shed(aura);
         unbless(p, MobEffects.STRENGTH);
         unbless(p, MobEffects.SPEED);
         Vec3 c = p.position().add(0, 1, 0);
@@ -121,6 +138,7 @@ public final class Passives {
                 return true;
             }
             Fx.star(level, c.add(0, 1.2, 0), 3, 60);
+            if (Gem.shard(p)) Shards.gate(level, c.add(0, 1.2, 0));
             Fx.line(level, Fx.BIG_GOLD, c, c.add(0, 30, 0), 0.6);
             Fx.light(level, c.add(0, 1, 0), 40);
             Fx.sound(level, c, "item.trident.thunder", 1.5f, 1.6f);
@@ -223,6 +241,9 @@ public final class Passives {
         p.removeEffect(MobEffects.WITHER);
         p.removeEffect(MobEffects.POISON);
         PHASING.add(p.getUUID());
+        if (Gem.isShard(p.getOffhandItem())) Shards.reliquary(p.level(), p.position().add(0, 1, 0));
+        Aura worn = AURAS.get(p.getUUID());
+        if (worn != null) shed(worn);
         phase(p);
         vanish(p, data);
         Fx.bar(p, "The Gem refuses your death. " + (5 - data.saves) + " left.");
@@ -339,6 +360,7 @@ public final class Passives {
         give(p, new ItemStack(Items.GOLDEN_APPLE), gold);
         give(p, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE), divine);
         ServerLevel level = p.level();
+        if (Gem.shard(p)) Shards.crown(level, p.position().add(0, 2.2, 0));
         Vec3 c = p.position().add(0, 1.1, 0);
         for (int i = 0; i < 30; i++) {
             Fx.p(level, Fx.GOLD, Fx.orbit(c.add(0, i * 0.03 - 0.4, 0), new Vec3(0, 1, 0), 0.7, i * 0.6), 1, 0, 0);
@@ -382,6 +404,7 @@ public final class Passives {
             fr.entity = e;
             fr.pos = pos;
             aura.frozen.put(e.getUUID(), fr);
+            if (Gem.shard(p)) fr.ward = Shards.ward(level, pos, pos.subtract(heart));
             e.setNoGravity(true);
             e.setGlowingTag(true);
             Fx.ring(level, Fx.WHITE, pos, v.normalize(), 0.7, 20, 0);
@@ -391,7 +414,7 @@ public final class Passives {
         Iterator<Frozen> it = aura.frozen.values().iterator();
         while (it.hasNext()) {
             Frozen fr = it.next();
-            if (fr.entity.isRemoved() || fr.entity.level() != level) { release(fr.entity); it.remove(); continue; }
+            if (fr.entity.isRemoved() || fr.entity.level() != level) { release(fr.entity); unward(fr); it.remove(); continue; }
             fr.entity.setDeltaMovement(Vec3.ZERO);
             fr.entity.teleportTo(fr.pos.x, fr.pos.y, fr.pos.z);
             ClientboundSetEntityMotionPacket still = new ClientboundSetEntityMotionPacket(fr.entity);
@@ -410,6 +433,7 @@ public final class Passives {
             for (Frozen fr : aura.frozen.values()) {
                 Fx.star(level, fr.pos, 0.7, 14);
                 fr.entity.discard();
+                unward(fr);
             }
             aura.frozen.clear();
             Fx.sound(level, heart, "entity.firework_rocket.twinkle", 2, 1.2f);
@@ -465,12 +489,15 @@ public final class Passives {
         Fx.star(level, from, 2.2, 40);
         Fx.sound(level, from, "block.bell.use", 2, 0.5f);
         String core = Fx.block(level, from, "gold_block", new Vec3(0.45, 0.45, 0.45), Fx.spin(0.8, 0.8, 0), false, 42);
+        Geo.Model soul = Gem.shard(killer) ? Shards.soul(level, from) : null;
+        if (soul != null) soul.life(44);
         Fx.task(age -> {
             if (!Gem.active(killer)) return false;
             Vec3 to = killer.position().add(0, 1.2, 0);
             double t = age / 40.0;
             Vec3 at = from.lerp(to, t * t).add(0, Math.sin(t * Math.PI) * 6, 0);
             Fx.morph(core, at.subtract(from), new Vec3(0.45, 0.45, 0.45), Fx.spin(age * 0.4, age * 0.5, 0), false, 2);
+            if (soul != null && age % 2 == 0) soul.pose(at.subtract(from), Fx.spin(age * 0.3, age * 0.2, 0), Geo.one(1.4), 1, 2);
             Fx.p(level, Fx.BIG_GOLD, at, 3, 0.15, 0);
             Fx.p(level, ParticleTypes.END_ROD, at, 4, 0.2, 0.03);
             if (age < 40) return true;
@@ -490,6 +517,7 @@ public final class Passives {
         Fx.bar(p, "GLUTTONY. The Gem takes back every heart.");
         Fx.sound(level, c, "block.glass.break", 2, 0.5f);
         Fx.sound(level, c, "entity.elder_guardian.curse", 1, 0.7f);
+        if (Gem.shard(p)) Shards.maw(level, c);
         Fx.task(age -> { // a golden maw closing
             double open = Math.max(0, 1 - age / 20.0) * 3;
             Vec3 at = p.position().add(0, 1.2, 0);
@@ -523,6 +551,7 @@ public final class Passives {
             Fx.p(level, Fx.BIG_GOLD, Fx.orbit(c.add(0, 1 - i * 0.033, 0), new Vec3(0, 1, 0), 0.2 + i * 0.022, i * 0.45), 1, 0, 0);
         }
         Fx.p(level, ParticleTypes.WAX_ON, c, 40, 0.5, 1);
+        if (Gem.shard(p)) Shards.bleed(level, c);
         Fx.sound(level, c, "block.bell.resonate", 1.5f, 1.6f);
     }
     private static boolean utility(ItemStack s) {
@@ -541,6 +570,7 @@ public final class Passives {
         ServerLevel level = target.level();
         Vec3 c = target.position().add(0, 1, 0);
         Fx.star(level, c, 1.4, 42);
+        if (Gem.shard(p)) Shards.flare(level, c, p.getLookAngle());
         Fx.ring(level, Fx.WHITE, c, p.getLookAngle(), 1.8, 44, 0);
         Fx.light(level, c, 10);
         Fx.sound(level, c, "block.amethyst_block.break", 2, 0.5f);
