@@ -31,6 +31,8 @@ public class GoldGem implements ModInitializer {
             Fx.command("kill @e[tag=gg_fx]");
             Fx.command("team add gg_mark");
             Fx.command("team modify gg_mark color gold");
+            Fx.command("team add gg_shard");
+            Fx.command("team modify gg_shard nametagVisibility never");
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             server.getPlayerList().getPlayers().forEach(Passives::restore);
@@ -48,7 +50,10 @@ public class GoldGem implements ModInitializer {
             if (time % 5 == 0) Powers.maintainMarks();
             Fx.tick();
         });
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> Passives.restore(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            Passives.restore(handler.getPlayer());
+            Fx.clearScreens(handler.getPlayer());
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> Passives.forget(handler.getPlayer()));
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->

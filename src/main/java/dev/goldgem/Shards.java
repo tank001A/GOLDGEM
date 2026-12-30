@@ -24,49 +24,63 @@ public final class Shards {
         return m.life(life + 3);
     }
 
-    // ================= REGALIA: six wings and a hexagram halo =================
+    // ================= REGALIA: torn wings, a broken halo and orbiting wreckage =================
     public static final class Regalia {
-        private final Model left = wing(-1), right = wing(1), halo = new Model();
+        private final Model left = wing(-1), right = wing(1), halo = new Model(), wreck = new Model();
         private Regalia(ServerLevel l, Vec3 at) {
-            halo.ring(0.62, 12, 0.05, out(), GOLD, 235)
-                    .star(v(0, 0, 0), 0.6, 6, 2, 0.04, out(), Math.PI / 2, WHITE, 210);
+            halo.picture("sun", 2, 2, false);
+            Random r = new Random();
+            for (int i = 0; i < 20; i++) {
+                double a = r.nextDouble() * Math.PI * 2, d = 2.5 + r.nextDouble() * 5, size = 0.06 + r.nextDouble() * 0.3;
+                wreck.panel(v(Math.cos(a) * d, r.nextDouble() * 4 - 0.5, Math.sin(a) * d), v(size, size * r.nextGaussian(), 0),
+                        v(-size * 0.3, size * 0.5, size * r.nextGaussian() * 0.4), i % 3 == 0 ? WHITE : GOLD, 210);
+            }
             left.spawn(l, at, none(), one(0.05));
             right.spawn(l, at, none(), one(0.05));
             halo.spawn(l, at, none(), one(0.05));
+            wreck.spawn(l, at, none(), one(0.05));
         }
         private static Model wing(int s) {
             Model m = new Model();
-            for (int i = 0; i < 6; i++) {
-                double a = Math.toRadians(62 - i * 22), len = 2.5 - i * 0.26;
-                Vector3f root = v(s * 0.05 * i, -i * 0.09, 0);
-                Vector3f tip = v(s * Math.cos(a) * len, Math.sin(a) * len, -0.22 * len).add(root);
-                m.line(root, tip, 0.21 - i * 0.015, out(), i % 2 == 0 ? GOLD : WHITE, 200);
+            Random r = new Random(41 + s); // each side is broken differently
+            for (int i = 0; i < 5; i++) {
+                double a = Math.toRadians(68 - i * 27 + r.nextGaussian() * 6), len = 5.2 - i * 0.65 + r.nextGaussian() * 0.4;
+                Vector3f root = v(s * 0.08 * i, -i * 0.1, 0);
+                Vector3f knee = v(s * Math.cos(a + 0.3) * len * 0.5, Math.sin(a + 0.3) * len * 0.5, -0.5 - r.nextDouble()).add(root);
+                Vector3f tip = v(s * Math.cos(a) * len, Math.sin(a) * len, -1 - r.nextDouble() * 1.6).add(root);
+                Vector3f spur = v(s * (0.5 + r.nextDouble()), -0.4 - r.nextDouble(), r.nextGaussian() * 0.4).add(knee);
+                m.line(root, knee, 0.3 - i * 0.02, out(), i % 2 == 0 ? GOLD : WHITE, 220);
+                m.line(knee, tip, 0.2, out(), i % 2 == 0 ? WHITE : GOLD, 210);
+                m.line(knee, spur, 0.09, out(), GOLD, 200);
             }
             return m;
         }
         void update(ServerPlayer p, int time) {
-            if (time % 2 != 0) return;
+            if (time % 3 != 0) return;
             Vec3 at = p.position();
             left.move(at);
             right.move(at);
             halo.move(at);
-            if (time % 4 != 0) return;
+            wreck.move(at);
+            if (time % 6 != 0) return;
             Quaternionf body = yaw(-Math.toRadians(p.getYRot()));
             boolean flying = p.getAbilities().flying;
             double flap = Math.sin(time * (flying ? 0.16 : 0.07)) * (flying ? 0.45 : 0.18);
             for (int s = -1; s <= 1; s += 2) {
-                Vector3f root = body.transform(v(s * 0.22, 1.35, -0.35));
+                Vector3f root = body.transform(v(s * 0.25, 1.35, -0.45));
                 (s < 0 ? left : right).pose(new Vec3(root.x, root.y, root.z), new Quaternionf(body).rotateY((float) (s * flap)),
-                        one(flying ? 1.5 : 1), 1, 4);
+                        one(flying ? 1.35 : 1), 1, 6);
             }
-            Vector3f head = body.transform(v(0, 2.05, -0.3));
-            halo.pose(new Vec3(head.x, head.y, head.z), new Quaternionf(body).rotateZ(time * 0.03f), one(1), 1, 4);
+            Vector3f head = body.transform(v(0, 2.2, -0.55));
+            halo.pose(new Vec3(head.x, head.y, head.z), new Quaternionf(body).rotateZ(time * 0.02f), one(1), 1, 6);
+            wreck.pose(new Vec3(0, Math.sin(time * 0.04) * 0.3, 0), yaw(time * 0.012), one(1), 1, 6);
         }
         boolean lost(ServerPlayer p) { return left.level != p.level(); }
         void kill() {
             left.kill();
             right.kill();
             halo.kill();
+            wreck.kill();
         }
     }
     static Regalia regalia(ServerPlayer p) { return new Regalia(p.level(), p.position()); }
@@ -74,65 +88,71 @@ public final class Shards {
     // ================= MARK: the All-Seeing Eye =================
     static void eye(ServerPlayer p, ServerPlayer victim) {
         ServerLevel level = victim.level();
-        Model eye = new Model();
-        for (int i = 0; i < 10; i++) {
-            double a = -6 + i * 1.2, b = a + 1.2;
-            double ya = 2.9 * (1 - a * a / 36), yb = 2.9 * (1 - b * b / 36);
-            eye.line(v(a, ya, 0), v(b, yb, 0), 0.32, out(), GOLD, 240);
-            eye.line(v(a, -ya, 0), v(b, -yb, 0), 0.32, out(), GOLD, 240);
+        Model eye = new Model().picture("eye", 11, 5.5, false);
+        Model iris = new Model().picture("seal", 2.2, 2.2, false);
+        Model rays = new Model();
+        for (int i = 0; i < 18; i++) {
+            double a = i * Math.PI / 9, far = 15 + (i % 3) * 3;
+            rays.line(v(Math.cos(a) * 11, Math.sin(a) * 6, -0.2), v(Math.cos(a) * far, Math.sin(a) * far * 0.55, -0.2),
+                    0.22, out(), i % 2 == 0 ? GOLD : AMBER, 200);
         }
-        eye.ring(2, 14, 0.2, out(), WHITE, 230).ring(1.25, 10, 0.3, out(), AMBER, 230)
-                .panel(v(0, 0, 0.05), v(0.28, 0, 0), v(0, 1.3, 0), WHITE, 255);
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI / 6;
-            eye.line(v(Math.cos(a) * 6.8, Math.sin(a) * 4, 0), v(Math.cos(a) * 9, Math.sin(a) * 5.6, 0), 0.14, out(), PALE, 150);
-        }
-        Model seal = new Model().ring(3, 20, 0.14, up(), GOLD, 220).star(v(0, 0, 0), 3, 7, 3, 0.08, up(), 0, WHITE, 180);
+        Model seal = new Model().picture("seal", 4, 4, true);
         Model chains = new Model();
         for (int s = -1; s <= 1; s += 2) {
-            for (int i = 0; i < 8; i += 2) { // broken links of light
-                chains.line(v(s * 5 * (1 - i / 8.0), 9 - i, 0), v(s * 5 * (1 - (i + 1.4) / 8.0), 9 - (i + 1.4), 0), 0.16, out(), PALE, 210);
+            for (int i = 0; i < 9; i++) {
+                double t = i / 9.0, u = (i + 1) / 9.0;
+                chains.line(v(s * (8 * (1 - t) + Math.sin(t * 9) * 0.5), 11 * (1 - t) + 1, 0),
+                        v(s * (8 * (1 - u) + Math.sin(u * 9) * 0.5), 11 * (1 - u) + 1, 0), 0.2, out(), i % 2 == 0 ? GOLD : WHITE, 220);
             }
         }
         double turn = facing(p.position().subtract(victim.position()));
-        Vec3 sky = victim.position().add(0, 10, 0);
+        Vec3 sky = victim.position().add(0, 12, 0);
+        Vec3 front = sky.add(Math.sin(turn) * 0.3, 0, Math.cos(turn) * 0.3);
+        Fx.screen(victim, "charge", 30);
+        Fx.later(30, () -> {
+            Fx.shock(level, victim.position(), 24);
+            chains.spawn(level, victim.position(), yaw(turn), one(1));
+        });
         eye.spawn(level, sky, yaw(turn), v(1, 0.02, 1));
-        seal.spawn(level, victim.position().add(0, 0.1, 0), none(), one(0.05));
+        rays.spawn(level, sky, yaw(turn), one(0.05));
+        seal.spawn(level, victim.position().add(0, 0.12, 0), none(), one(0.05));
         Fx.later(3, () -> {
-            eye.pose(Vec3.ZERO, yaw(turn), one(1), 1, 20);
+            eye.pose(Vec3.ZERO, yaw(turn), one(1), 1, 26);
             seal.pose(Vec3.ZERO, yaw(2), one(1), 1, 30);
         });
-        Fx.later(30, () -> chains.spawn(level, victim.position(), yaw(turn), one(1)));
-        Fx.later(50, () -> eye.pose(Vec3.ZERO, yaw(turn), v(1, 0.04, 1), 1, 3));
-        Fx.later(55, () -> eye.pose(Vec3.ZERO, yaw(turn), one(1.15), 1, 3));
-        Fx.later(80, () -> {
-            eye.pose(Vec3.ZERO, yaw(turn), v(1.6, 0.01, 1), 0.1, 10);
-            seal.pose(Vec3.ZERO, yaw(5), one(0.05), 0.1, 10);
+        Fx.later(28, () -> iris.spawn(level, front, yaw(turn), one(0.05)));
+        Fx.later(31, () -> {
+            iris.pose(Vec3.ZERO, yaw(turn).rotateZ(2), one(1), 1, 10);
+            rays.pose(Vec3.ZERO, yaw(turn).rotateZ(0.2f), one(1), 1, 8);
+        });
+        Fx.later(45, () -> {
+            iris.pose(Vec3.ZERO, yaw(turn).rotateZ(5), one(1.1), 1, 30);
+            rays.pose(Vec3.ZERO, yaw(turn).rotateZ(0.7f), one(1.15), 1, 30);
+        });
+        Fx.later(78, () -> {
+            eye.pose(Vec3.ZERO, yaw(turn), v(1.5, 0.01, 1), 1, 6);
+            iris.pose(Vec3.ZERO, yaw(turn).rotateZ(9), one(0.02), 0.02, 8);
+            rays.pose(Vec3.ZERO, yaw(turn).rotateZ(1.2f), one(1.8), 0.02, 10);
+            seal.pose(Vec3.ZERO, yaw(5), one(0.05), 0.02, 10);
             chains.kill();
         });
-        eye.life(92);
-        seal.life(92);
+        eye.life(86);
+        iris.life(88);
+        rays.life(90);
+        seal.life(90);
     }
 
     // ================= MISFORTUNE: the Astral Dial and its tarot =================
     static void dial(ServerPlayer p) {
         ServerLevel level = p.level();
-        Model face = new Model().ring(16, 32, 0.35, up(), GOLD, 230).ring(12, 24, 0.14, up(), WHITE, 190)
-                .star(v(0, 0, 0), 11, 8, 3, 0.1, up(), 0, PALE, 140);
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI / 6;
-            face.line(v(Math.cos(a) * 12.4, 0, Math.sin(a) * 12.4), v(Math.cos(a) * 15.4, 0, Math.sin(a) * 15.4), 0.5, up(), AMBER, 210);
-        }
+        Model face = new Model().picture("seal", 17, 17, true);
+        Fx.around(level, p.position(), 24, "aura", 80);
+        Fx.later(80, () -> Fx.shock(level, p.position(), 24));
         Model hand = new Model().line(v(0, 0.05, -2), v(0, 0.05, 14), 0.6, up(), WHITE, 240)
                 .line(v(-2, 0.05, 0), v(8, 0.05, 0), 0.4, up(), GOLD, 240);
         List<Model> cards = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
-            Model card = new Model().panel(v(0, 0, 0), v(1, 0, 0), v(0, 1.7, 0), PALE, 80)
-                    .line(v(-1, -1.7, 0.02), v(1, -1.7, 0.02), 0.14, out(), GOLD, 255)
-                    .line(v(-1, 1.7, 0.02), v(1, 1.7, 0.02), 0.14, out(), GOLD, 255)
-                    .line(v(-1, -1.7, 0.02), v(-1, 1.7, 0.02), 0.14, out(), GOLD, 255)
-                    .line(v(1, -1.7, 0.02), v(1, 1.7, 0.02), 0.14, out(), GOLD, 255)
-                    .panel(v(0, (i % 3 - 1) * 0.5, 0.04), v(0.35, 0.35, 0), v(-0.35, 0.35, 0), i % 2 == 0 ? WHITE : AMBER, 240);
+            Model card = new Model().picture("card", 1.5, 2.25, false);
             cards.add(card);
         }
         Vec3 start = p.position().add(0, 0.15, 0);
@@ -175,43 +195,42 @@ public final class Shards {
 
     // ================= BLITZ: crescent cuts and the sword from heaven =================
     static void slash(ServerLevel level, Vec3 at, Vec3 travel, int hit) {
-        Model m = new Model();
-        for (int k = 0; k < 2; k++) {
-            double r = 3 - k * 0.7;
-            for (int i = 0; i < 9; i++) {
-                double a = -1.9 + i * 0.42, b = a + 0.42;
-                double width = 0.08 + Math.sin((i + 0.5) / 9 * Math.PI) * (k == 0 ? 0.75 : 0.3);
-                m.line(v(Math.cos(a) * r, Math.sin(a) * r, 0), v(Math.cos(b) * r, Math.sin(b) * r, 0), width, out(),
-                        k == 0 ? GOLD : WHITE, k == 0 ? 190 : 255);
-            }
-        }
-        burst(m, level, at, yaw(facing(travel)).rotateZ(hit * 2.2f - 1), 1.3, 12);
+        Model m = new Model().picture("crescent", 6, 6, false);
+        burst(m, level, at, yaw(facing(travel)).rotateZ(hit * 2.2f - 1), 1, 12);
+        Model cross = new Model().picture("crescent", 4, 4, false);
+        burst(cross, level, at, yaw(facing(travel) + 1.2).rotateZ(1.9f - hit * 2f), 1, 10);
+        Fx.shock(level, at, 16);
     }
     static void heavenfall(ServerLevel level, Vec3 ground) {
-        Model sword = new Model().panel(v(0, 10, 0), v(1.2, 0, 0), v(0, 8, 0), PALE, 190)
-                .panel(v(0, 10, 0), v(0, 0, 0.35), v(0, 8, 0), WHITE, 220)
-                .line(v(-1.2, 2, 0.02), v(0, 0, 0.02), 0.3, out(), GOLD, 255)
-                .line(v(1.2, 2, 0.02), v(0, 0, 0.02), 0.3, out(), GOLD, 255)
-                .line(v(-1.2, 2, 0.02), v(-1.2, 18, 0.02), 0.25, out(), GOLD, 255)
-                .line(v(1.2, 2, 0.02), v(1.2, 18, 0.02), 0.25, out(), GOLD, 255)
-                .line(v(0, 1, 0.04), v(0, 17, 0.04), 0.3, out(), WHITE, 255)
-                .line(v(-4.5, 18.4, 0), v(4.5, 18.4, 0), 1, out(), AMBER, 255)
-                .line(v(0, 18.5, 0), v(0, 22.5, 0), 0.7, out(), GOLD, 255)
-                .star(v(0, 23.4, 0), 0.9, 4, 1, 0.3, out(), 0, WHITE, 255);
-        sword.spawn(level, ground.add(0, 35, 0), none(), one(1));
-        Fx.later(2, () -> sword.pose(new Vec3(0, -37, 0), yaw(0.8), one(1), 1, 5));
-        Fx.later(7, () -> {
+        Model sword = new Model().sprite("blade", v(0, 14, 0), v(5, 0, 0), v(0, 15, 0))
+                .sprite("blade", v(0, 14, 0), v(0, 0, 5), v(0, 15, 0));
+        Model halo = new Model().picture("sun", 9, 9, true);
+        Model crack = new Model().picture("seal", 9, 9, true);
+        sword.spawn(level, ground.add(0, 45, 0), none(), one(1));
+        halo.spawn(level, ground.add(0, 34, 0), none(), one(0.05));
+        Fx.later(2, () -> halo.pose(Vec3.ZERO, yaw(2), one(1), 1, 8));
+        Fx.later(8, () -> sword.pose(new Vec3(0, -46, 0), yaw(0.8), one(1), 1, 4));
+        Fx.later(12, () -> {
             Fx.sound(level, ground, "entity.generic.explode", 6, 0.5f);
+            Fx.shock(level, ground, 40);
+            crack.spawn(level, ground.add(0, 0.25, 0), none(), one(0.1));
             for (int k = 0; k < 3; k++) {
-                Model wave = new Model().ring(1, 24, 0.07, up(), k == 1 ? WHITE : GOLD, 230);
-                double size = 12 + k * 7;
-                wave.spawn(level, ground.add(0, 0.3 + k * 0.6, 0), none(), one(0.1));
+                Model wave = new Model().ring(1, 24, 0.05, up(), k == 1 ? WHITE : GOLD, 230);
+                double size = 13 + k * 8;
+                wave.spawn(level, ground.add(0, 0.4 + k * 0.8, 0), none(), one(0.1));
                 Fx.later(2 + k * 2, () -> wave.pose(Vec3.ZERO, yaw(1), one(size), 0.05, 16));
                 wave.life(26);
             }
         });
-        Fx.later(32, () -> sword.pose(new Vec3(0, -37, 0), yaw(2.5), v(0.05, 1.6, 0.05), 0.05, 10));
-        sword.life(44);
+        Fx.later(15, () -> crack.pose(Vec3.ZERO, yaw(1), one(1.3), 1, 8));
+        Fx.later(40, () -> {
+            sword.pose(new Vec3(0, -46, 0), yaw(3), v(0.03, 1.8, 0.03), 0.05, 12);
+            halo.pose(Vec3.ZERO, yaw(6), one(2), 0.02, 12);
+            crack.pose(Vec3.ZERO, yaw(3), one(0.1), 0.02, 12);
+        });
+        sword.life(54);
+        halo.life(54);
+        crack.life(54);
     }
 
     // ================= JACOB'S LADDER: the Cathedral =================
@@ -221,11 +240,16 @@ public final class Shards {
         for (int i = 1; i < 20; i++) nave.line(v(-3, i * 2, 0), v(3, i * 2, 0), 0.22, out(), WHITE, 240);
         List<Model> halos = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            halos.add(new Model().ring(6 + i * 2, 18, 0.3, up(), i % 2 == 0 ? GOLD : WHITE, 220)
-                    .star(v(0, 0, 0), 6 + i * 2, 6, 2, 0.1, up(), 0, PALE, 130));
+            halos.add(new Model().picture("seal", 7 + i * 2, 7 + i * 2, true));
         }
-        Model floor = new Model().ring(50, 48, 0.9, up(), GOLD, 220).ring(30, 32, 0.4, up(), WHITE, 160)
-                .star(v(0, 0, 0), 30, 7, 3, 0.3, up(), 0, AMBER, 120);
+        Model floor = new Model().picture("seal", 30, 30, true).ring(50, 40, 0.5, up(), GOLD, 220);
+        Model crown = new Model().picture("sun", 16, 16, true);
+        crown.spawn(level, base.add(0, 52, 0), none(), one(0.05));
+        Fx.around(level, base, 50, "aura", 125);
+        Fx.later(2, () -> Fx.shock(level, base, 60));
+        Fx.later(14, () -> crown.pose(Vec3.ZERO, yaw(1), one(1), 1, 20));
+        Fx.later(40, () -> crown.pose(Vec3.ZERO, yaw(4), one(1.1), 1, 80));
+        crown.life(135);
         nave.spawn(level, base, none(), v(1, 0.01, 1));
         floor.spawn(level, base.add(0, 0.2, 0), none(), one(0.02));
         for (int i = 0; i < 4; i++) halos.get(i).spawn(level, base.add(0, 8 + i * 10, 0), none(), one(0.02));
@@ -233,6 +257,7 @@ public final class Shards {
             if (age >= 135 || !Gem.active(p) || p.level() != level) {
                 nave.kill();
                 floor.kill();
+                crown.kill();
                 halos.forEach(Model::kill);
                 return false;
             }
@@ -255,55 +280,59 @@ public final class Shards {
 
     // ================= PROPHECY: hexagonal wards =================
     static Model ward(ServerLevel level, Vec3 at, Vec3 normal) {
-        Model m = new Model().ring(0.95, 6, 0.09, out(), GOLD, 240).ring(0.55, 6, 0.04, out(), WHITE, 200)
-                .star(v(0, 0, 0), 0.95, 6, 3, 0.025, out(), 0, PALE, 150);
-        for (int i = 0; i < 3; i++) {
-            double a = i * Math.PI / 3;
-            m.panel(v(0, 0, 0), v(Math.cos(a) * 0.41, Math.sin(a) * 0.41, 0), v(-Math.sin(a) * 0.71, Math.cos(a) * 0.71, 0), PALE, 30);
-        }
+        Model m = new Model().picture("ward", 1.1, 1.1, false);
         Quaternionf q = new Quaternionf().rotationTo(out(), v(normal.x, normal.y, normal.z).normalize());
         m.spawn(level, at, q, one(0.1));
         Fx.later(2, () -> m.pose(Vec3.ZERO, q, one(1.5), 1, 4));
-        Fx.later(7, () -> m.pose(Vec3.ZERO, new Quaternionf(q).rotateZ(0.5f), one(0.9), 0.7, 6));
+        Fx.later(7, () -> m.pose(Vec3.ZERO, new Quaternionf(q).rotateZ(0.5f), one(0.9), 1, 6));
         return m;
     }
 
     // ================= CERTAIN STATE: the eight-point flare =================
-    static void flare(ServerLevel level, Vec3 at, Vec3 look) {
-        Model m = new Model().star(v(0, 0, 0), 0.6, 4, 1, 0.12, out(), 0, GOLD, 255);
-        for (int i = 0; i < 8; i++) {
-            double a = i * Math.PI / 4, len = i % 2 == 0 ? 4 : 2;
-            m.line(v(0, 0, 0), v(Math.cos(a) * len, Math.sin(a) * len, 0), i % 2 == 0 ? 0.22 : 0.12, out(), i % 2 == 0 ? WHITE : GOLD, 240);
-        }
-        burst(m, level, at, yaw(facing(look.scale(-1))), 1.4, 12);
+    static void flare(ServerLevel level, Vec3 at, Vec3 look, double size) {
+        Model m = new Model().picture("flare", 4, 4, false);
+        burst(m, level, at, yaw(facing(look.scale(-1))), size, 14);
+        Model tilt = new Model().picture("flare", 2.5, 2.5, false);
+        burst(tilt, level, at, yaw(facing(look.scale(-1))).rotateZ(0.4f), size, 10);
+    }
+    static void flare(ServerLevel level, Vec3 at, org.joml.Vector3f look, double size) {
+        flare(level, at, new Vec3(look.x, look.y, look.z), size);
     }
 
     // ================= SAVIOUR: the reliquary cage =================
     static void reliquary(ServerLevel level, Vec3 at) {
         Model cage = new Model().icosahedron(2.4, 0.11, GOLD, 240);
         Model core = new Model().icosahedron(1.1, 0.08, WHITE, 255);
+        Model sun = new Model().picture("sun", 5, 5, false);
+        Fx.shock(level, at, 32);
         cage.spawn(level, at, none(), one(0.05));
         core.spawn(level, at, none(), one(0.05));
+        sun.spawn(level, at, none(), one(0.05));
         Fx.later(2, () -> {
             cage.pose(Vec3.ZERO, yaw(1), one(2), 1, 8);
             core.pose(Vec3.ZERO, yaw(-1), one(1.6), 1, 8);
+            sun.pose(Vec3.ZERO, yaw(0.5).rotateZ(1), one(1.6), 1, 8);
         });
         Fx.later(12, () -> {
             cage.pose(Vec3.ZERO, yaw(3).rotateX(1.5f), one(0.3), 1, 24);
             core.pose(Vec3.ZERO, yaw(-4).rotateZ(2), one(0.05), 1, 24);
+            sun.pose(Vec3.ZERO, yaw(2).rotateZ(5), one(0.1), 1, 24);
         });
         Fx.later(40, () -> {
+            Fx.shock(level, at, 32);
             cage.pose(Vec3.ZERO, yaw(5), one(3.5), 0.05, 12);
             core.pose(Vec3.ZERO, yaw(-6), one(5), 0.05, 12);
+            sun.pose(Vec3.ZERO, yaw(2).rotateZ(7), one(2.5), 0.05, 12);
         });
         cage.life(54);
         core.life(54);
+        sun.life(54);
     }
 
     // ================= TELEPORT: nested gates =================
     static void gate(ServerLevel level, Vec3 at) {
         for (int i = 0; i < 3; i++) {
-            Model m = new Model().star(v(0, 0, 0), 2.6 - i * 0.6, 4, 1, 0.14, up(), i * 0.5, i == 1 ? WHITE : GOLD, 240);
+            Model m = new Model().picture("seal", 2.8 - i * 0.6, 2.8 - i * 0.6, true);
             double spin = i % 2 == 0 ? 3 : -3;
             m.spawn(level, at.add(0, i - 1, 0), none(), one(1.4));
             Fx.later(2, () -> m.pose(Vec3.ZERO, yaw(spin), one(0.05), 1, 14));
@@ -336,7 +365,7 @@ public final class Shards {
     }
     static Model soul(ServerLevel level, Vec3 at) {
         Model m = new Model().icosahedron(0.6, 0.07, GOLD, 250)
-                .panel(v(0, 0, 0), v(0.18, 0.18, 0), v(-0.18, 0.18, 0), WHITE, 255);
+                .picture("flare", 0.9, 0.9, false);
         return m.spawn(level, at, none(), one(1));
     }
     static void maw(ServerLevel level, Vec3 at) {
@@ -378,14 +407,14 @@ public final class Shards {
     static void ascend(ServerPlayer p, Vec3 c) {
         ServerLevel level = p.level();
         ASCENDING.add(p.getUUID());
-        Model seal = new Model().ring(9, 36, 0.3, up(), GOLD, 240).ring(6, 24, 0.14, up(), WHITE, 210)
-                .star(v(0, 0, 0), 9, 9, 4, 0.1, up(), 0, PALE, 190).star(v(0, 0, 0), 6, 6, 2, 0.16, up(), 0, AMBER, 200);
+        Model seal = new Model().picture("seal", 12, 12, true);
+        Model zenith = new Model().picture("sun", 30, 30, true);
+        Fx.around(level, c, 64, "charge", 88);
         List<Model> beam = List.of(new Model().tube(0.6, 250, 6, WHITE, 255), new Model().tube(1.6, 250, 8, GOLD, 120),
                 new Model().tube(3.4, 250, 10, AMBER, 50));
         List<Model> halos = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            halos.add(new Model().ring(5 + i, 20, 0.35, up(), i % 2 == 0 ? GOLD : WHITE, 220)
-                    .star(v(0, 0, 0), 5 + i, 4 + i, 2, 0.12, up(), 0, PALE, 140));
+            halos.add(new Model().picture("seal", 6 + i, 6 + i, true));
         }
         seal.spawn(level, c, none(), one(0.02));
         relic(level, c, "dragon_egg", 0);
@@ -398,6 +427,9 @@ public final class Shards {
             if (age > 52 && age % 10 == 0 && age < 190) seal.pose(Vec3.ZERO, yaw(age * 0.025), one(1), 1, 10);
             if (age < 90 && age % 12 == 0) Fx.sound(level, c, "entity.warden.heartbeat", 6, 0.5f + age / 90f);
             if (age == 90) {
+                zenith.spawn(level, c.add(0, 70, 0), none(), one(0.05));
+                Fx.shock(level, c, 96);
+                Fx.around(level, c, 64, "aura", 95);
                 for (Model m : beam) m.spawn(level, c, none(), v(0.02, 1, 0.02));
                 Fx.flash(level, c);
                 Fx.star(level, c.add(0, 2, 0), 7, 100);
@@ -407,6 +439,7 @@ public final class Shards {
                 Fx.light(level, c.add(0, 1, 0), 110);
             }
             if (age == 92) for (Model m : beam) m.pose(Vec3.ZERO, none(), one(1), 1, 8);
+            if (age == 94) zenith.pose(Vec3.ZERO, yaw(2), one(1), 1, 60);
             if (age > 100 && age < 190 && age % 8 == 0) {
                 for (int i = 0; i < beam.size(); i++) {
                     double throb = 1 + Math.sin(age * 0.4 + i) * 0.18;
@@ -429,6 +462,8 @@ public final class Shards {
                 Fx.sound(level, c, "entity.ender_dragon.growl", 8, 0.6f);
             }
             if (age == 190) {
+                Fx.shock(level, c, 96);
+                zenith.pose(Vec3.ZERO, yaw(7), one(2), 0.02, 12);
                 for (Model m : beam) m.pose(Vec3.ZERO, yaw(9), v(0.01, 1, 0.01), 0.1, 12);
                 for (Model m : halos) m.pose(Vec3.ZERO, yaw(9), one(3), 0.05, 12);
                 seal.pose(Vec3.ZERO, yaw(9), one(2.5), 0.05, 12);
@@ -437,6 +472,7 @@ public final class Shards {
             beam.forEach(Model::kill);
             halos.forEach(Model::kill);
             seal.kill();
+            zenith.kill();
             ASCENDING.remove(p.getUUID());
             return false;
         });

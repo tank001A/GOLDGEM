@@ -48,6 +48,7 @@ public final class Passives {
         if (!active) {
             if (aura != null) sleep(p, aura);
             unfly(p);
+            showName(p);
             hearts(p, 0);
             return;
         }
@@ -62,11 +63,13 @@ public final class Passives {
         midas(p, aura);
         infinity(p, aura, time);
         if (Gem.shard(p)) {
+            hideName(p);
             if (aura.regalia != null && aura.regalia.lost(p)) shed(aura);
             if (aura.regalia == null) aura.regalia = Shards.regalia(p);
             aura.regalia.update(p, time);
         } else {
             shed(aura);
+            showName(p);
             orrery(p, time);
         }
     }
@@ -74,6 +77,22 @@ public final class Passives {
     private static void shed(Aura aura) {
         if (aura.regalia != null) aura.regalia.kill();
         aura.regalia = null;
+    }
+    private static void hideName(ServerPlayer p) {
+        Data.Holder data = Data.of(p.getUUID());
+        if (data.nameHidden) return;
+        data.nameHidden = true;
+        data.nameTeam = p.getTeam() == null ? null : p.getTeam().getName();
+        Data.save();
+        Fx.command("team join gg_shard " + p.getScoreboardName());
+    }
+    private static void showName(ServerPlayer p) {
+        Data.Holder data = Data.of(p.getUUID());
+        if (!data.nameHidden) return;
+        data.nameHidden = false;
+        boolean restore = data.nameTeam != null && !data.nameTeam.startsWith("gg_");
+        Fx.command(restore ? "team join " + data.nameTeam + " " + p.getScoreboardName() : "team leave " + p.getScoreboardName());
+        Data.save();
     }
     private static void unward(Frozen fr) {
         if (fr.ward != null) fr.ward.kill();
@@ -86,6 +105,8 @@ public final class Passives {
         for (Frozen fr : aura.frozen.values()) { release(fr.entity); unward(fr); }
         aura.frozen.clear();
         shed(aura);
+        Storm.cancel(p.getUUID());
+        Fx.clearScreens(p);
         unbless(p, MobEffects.STRENGTH);
         unbless(p, MobEffects.SPEED);
         Vec3 c = p.position().add(0, 1, 0);
@@ -97,12 +118,17 @@ public final class Passives {
         restore(p);
         if (aura != null) sleep(p, aura);
         unfly(p);
+        showName(p);
     }
 
     // ---------- awakening cinematic ----------
     private static void awaken(ServerPlayer p) {
         ServerLevel level = p.level();
         Vec3 base = p.position();
+        if (Gem.shard(p)) { // the Shard has its own awakening
+            Storm.unleash(p.getUUID(), level, base, 1, 130);
+            return;
+        }
         Fx.sound(level, base, "block.beacon.activate", 2, 0.6f);
         Fx.sound(level, base, "block.bell.resonate", 2, 0.5f);
         Fx.sound(level, base, "entity.warden.heartbeat", 2, 0.6f);
@@ -138,7 +164,7 @@ public final class Passives {
                 return true;
             }
             Fx.star(level, c.add(0, 1.2, 0), 3, 60);
-            if (Gem.shard(p)) Shards.gate(level, c.add(0, 1.2, 0));
+
             Fx.line(level, Fx.BIG_GOLD, c, c.add(0, 30, 0), 0.6);
             Fx.light(level, c.add(0, 1, 0), 40);
             Fx.sound(level, c, "item.trident.thunder", 1.5f, 1.6f);
@@ -241,7 +267,9 @@ public final class Passives {
         p.removeEffect(MobEffects.WITHER);
         p.removeEffect(MobEffects.POISON);
         PHASING.add(p.getUUID());
-        if (Gem.isShard(p.getOffhandItem())) Shards.reliquary(p.level(), p.position().add(0, 1, 0));
+        if (Gem.isShard(p.getOffhandItem())) {
+            Shards.reliquary(p.level(), p.position().add(0, 1, 0));
+        }
         Aura worn = AURAS.get(p.getUUID());
         if (worn != null) shed(worn);
         phase(p);
@@ -570,7 +598,8 @@ public final class Passives {
         ServerLevel level = target.level();
         Vec3 c = target.position().add(0, 1, 0);
         Fx.star(level, c, 1.4, 42);
-        if (Gem.shard(p)) Shards.flare(level, c, p.getLookAngle());
+        if (Gem.shard(p)) Shards.flare(level, c, p.getLookAngle(), 1);
+        if (Gem.shard(p)) Fx.shock(level, c, 16);
         Fx.ring(level, Fx.WHITE, c, p.getLookAngle(), 1.8, 44, 0);
         Fx.light(level, c, 10);
         Fx.sound(level, c, "block.amethyst_block.break", 2, 0.5f);

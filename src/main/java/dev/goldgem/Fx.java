@@ -63,6 +63,29 @@ public final class Fx {
         command("title " + p.getScoreboardName() + " actionbar {text:\"" + text + "\",color:\"gold\",bold:true}");
     }
 
+    // ---------- screen shaders (from the Gem resource pack) ----------
+    private static final String[] SCREENS = { "charge", "aura", "flash", "wave1", "wave2", "wave3", "wave4" };
+
+    public static void screen(ServerPlayer p, String id, int ticks) {
+        String name = p.getScoreboardName();
+        command("posteffect add " + name + " goldgem:" + id);
+        later(ticks, () -> command("posteffect remove " + name + " goldgem:" + id));
+    }
+    public static void around(ServerLevel l, Vec3 at, double radius, String id, int ticks) {
+        for (ServerPlayer p : l.players()) if (p.position().distanceTo(at) <= radius) screen(p, id, ticks);
+    }
+    /** White crack, then a ring that bends the view as it travels outward. */
+    public static void shock(ServerLevel l, Vec3 at, double radius) {
+        around(l, at, radius, "flash", 3);
+        later(3, () -> around(l, at, radius, "wave1", 2));
+        later(5, () -> around(l, at, radius, "wave2", 2));
+        later(7, () -> around(l, at, radius, "wave3", 2));
+        later(9, () -> around(l, at, radius, "wave4", 2));
+    }
+    public static void clearScreens(ServerPlayer p) {
+        for (String id : SCREENS) command("posteffect remove " + p.getScoreboardName() + " goldgem:" + id);
+    }
+
     // ---------- particles ----------
     public static void p(ServerLevel l, ParticleOptions o, Vec3 at, int count, double spread, double speed) {
         l.sendParticles(o, true, true, at.x, at.y, at.z, count, spread, spread, spread, speed);
@@ -124,7 +147,7 @@ public final class Fx {
     /** Spawns a glowing block display. If beam is true it grows from its origin along local +Z. */
     public static String block(ServerLevel l, Vec3 at, String block, Vec3 scale, Quaternionf q, boolean beam, int life) {
         String tag = "gg_" + (displayId++) + "_" + System.nanoTime();
-        in(l, "summon minecraft:block_display " + xyz(at) + " {Tags:[\"gg_fx\",\"" + tag + "\"],block_state:{Name:\"minecraft:"
+        in(l, "summon minecraft:block_display " + xyz(at) + " {Tags:[\"gg_fx\",\"" + tag + "\"],block_state:{id:\"minecraft:"
                 + block + "\"},brightness:{sky:15,block:15},view_range:6f,width:240f,height:240f,teleport_duration:2,"
                 + nbt(centre(q, scale, beam), q, scale) + "}");
         later(life, () -> command("kill @e[tag=" + tag + "]"));

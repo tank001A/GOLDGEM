@@ -435,7 +435,9 @@ public final class Powers {
                 return true;
             }
             push(level, target, new Vec3(0, -1.5, 0));
-            if (Gem.shard(p)) Shards.heavenfall(level, t);
+            if (Gem.shard(p)) {
+                Shards.heavenfall(level, t);
+            }
             judgement(level, c);
             p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100, 0, false, false));
             CASTING.remove(p.getUUID());
