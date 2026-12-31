@@ -37,12 +37,14 @@ public final class Passives {
         int apples;
         int overflow = -1;
         Shards.Regalia regalia;
+        boolean shard;
     }
     private static final Map<UUID, Aura> AURAS = new HashMap<>();
 
     static boolean isAwake(UUID id) { return AURAS.containsKey(id); }
 
     static void tick(ServerPlayer p, int time) {
+        Fx.voice(p);
         boolean active = Gem.active(p);
         Aura aura = AURAS.get(p.getUUID());
         if (!active) {
@@ -58,6 +60,7 @@ public final class Passives {
             AURAS.put(p.getUUID(), aura);
             awaken(p);
         }
+        aura.shard = Gem.shard(p);
         hearts(p, Data.of(p.getUUID()).hearts);
         blessing(p, time);
         midas(p, aura);
@@ -101,6 +104,7 @@ public final class Passives {
     /** Called when the Gem leaves the offhand. Everything is stripped. */
     static void sleep(ServerPlayer p, Aura aura) {
         ServerLevel level = p.level();
+        Fx.quiet = aura.shard;
         AURAS.remove(p.getUUID());
         for (Frozen fr : aura.frozen.values()) { release(fr.entity); unward(fr); }
         aura.frozen.clear();
@@ -260,6 +264,7 @@ public final class Passives {
         if (!isGemHeld(p) || source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) return false;
         Data.Holder data = Data.of(p.getUUID());
         if (data.saves >= 5) return false;
+        Fx.voice(p);
         data.saves++;
         Data.save();
         p.setHealth(p.getMaxHealth());
@@ -269,6 +274,7 @@ public final class Passives {
         PHASING.add(p.getUUID());
         if (Gem.isShard(p.getOffhandItem())) {
             Shards.reliquary(p.level(), p.position().add(0, 1, 0));
+            Motifs.coffin(p, p.level(), p.position());
         }
         Aura worn = AURAS.get(p.getUUID());
         if (worn != null) shed(worn);
@@ -389,6 +395,7 @@ public final class Passives {
         give(p, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE), divine);
         ServerLevel level = p.level();
         if (Gem.shard(p)) Shards.crown(level, p.position().add(0, 2.2, 0));
+        if (Gem.shard(p)) Motifs.coin(p, level);
         Vec3 c = p.position().add(0, 1.1, 0);
         for (int i = 0; i < 30; i++) {
             Fx.p(level, Fx.GOLD, Fx.orbit(c.add(0, i * 0.03 - 0.4, 0), new Vec3(0, 1, 0), 0.7, i * 0.6), 1, 0, 0);
@@ -460,6 +467,7 @@ public final class Passives {
             aura.overflow = -1;
             for (Frozen fr : aura.frozen.values()) {
                 Fx.star(level, fr.pos, 0.7, 14);
+                if (Gem.shard(p)) Motifs.implode(p, level, fr.pos);
                 fr.entity.discard();
                 unward(fr);
             }
@@ -501,6 +509,7 @@ public final class Passives {
         mine.saves = 0; // Saviour Syndrome refills after a true death
         Data.save();
         if (!(source.getEntity() instanceof ServerPlayer killer) || killer == victim || !Gem.active(killer)) return;
+        Fx.voice(killer);
         Data.Holder data = Data.of(killer.getUUID());
         data.streak++;
         ServerLevel level = killer.level();
@@ -546,6 +555,7 @@ public final class Passives {
         Fx.sound(level, c, "block.glass.break", 2, 0.5f);
         Fx.sound(level, c, "entity.elder_guardian.curse", 1, 0.7f);
         if (Gem.shard(p)) Shards.maw(level, c);
+        if (Gem.shard(p)) Motifs.devour(p, level, c);
         Fx.task(age -> { // a golden maw closing
             double open = Math.max(0, 1 - age / 20.0) * 3;
             Vec3 at = p.position().add(0, 1.2, 0);
@@ -566,6 +576,7 @@ public final class Passives {
     static void onHit(LivingEntity victim, DamageSource source) {
         if (!(victim instanceof ServerPlayer target) || !(source.getDirectEntity() instanceof ServerPlayer p)) return;
         if (p == target || !Gem.active(p) || !melee(source) || RANDOM.nextDouble() >= 0.005) return;
+        Fx.voice(p);
         List<Integer> slots = new ArrayList<>();
         for (int i = 0; i < 36; i++) { // never armour or offhand
             if (utility(target.getInventory().getItem(i))) slots.add(i);
@@ -580,6 +591,7 @@ public final class Passives {
         }
         Fx.p(level, ParticleTypes.WAX_ON, c, 40, 0.5, 1);
         if (Gem.shard(p)) Shards.bleed(level, c);
+        if (Gem.shard(p)) Motifs.stain(p, level, target.position());
         Fx.sound(level, c, "block.bell.resonate", 1.5f, 1.6f);
     }
     private static boolean utility(ItemStack s) {
@@ -596,10 +608,12 @@ public final class Passives {
         if (!(victim instanceof ServerPlayer target) || !(source.getDirectEntity() instanceof ServerPlayer p)) return amount;
         if (p == target || !Gem.active(p) || !melee(source) || RANDOM.nextDouble() >= 0.001) return amount;
         ServerLevel level = target.level();
+        Fx.voice(p);
         Vec3 c = target.position().add(0, 1, 0);
         Fx.star(level, c, 1.4, 42);
         if (Gem.shard(p)) Shards.flare(level, c, p.getLookAngle(), 1);
         if (Gem.shard(p)) Fx.shock(level, c, 16);
+        if (Gem.shard(p)) Motifs.verdict(p, level, c, p.getLookAngle());
         Fx.ring(level, Fx.WHITE, c, p.getLookAngle(), 1.8, 44, 0);
         Fx.light(level, c, 10);
         Fx.sound(level, c, "block.amethyst_block.break", 2, 0.5f);

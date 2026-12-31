@@ -15,7 +15,14 @@ import org.joml.Vector3f;
 public final class Fx {
     public interface Task { boolean run(int age); } // return false to stop
 
-    private static final class Running { final Task task; int age; Running(Task t) { task = t; } }
+    /** True while running a Shard of Light effect: the Gold Gem's particles and block pieces stay silent. */
+    static boolean quiet;
+    private static final class Running {
+        final Task task;
+        final boolean muted = quiet; // follow-up work inherits the voice of whatever started it
+        int age;
+        Running(Task t) { task = t; }
+    }
     private static final List<Running> TASKS = new ArrayList<>();
     private static final List<Running> PENDING = new ArrayList<>();
     private static final Map<BlockPos, ServerLevel> LIGHTS = new HashMap<>();
@@ -35,7 +42,12 @@ public final class Fx {
     static void tick() {
         TASKS.addAll(PENDING);
         PENDING.clear();
-        TASKS.removeIf(r -> !r.task.run(r.age++));
+        TASKS.removeIf(r -> {
+            quiet = r.muted;
+            boolean done = !r.task.run(r.age++);
+            quiet = false;
+            return done;
+        });
     }
 
     static void shutdown() {
@@ -64,7 +76,7 @@ public final class Fx {
     }
 
     // ---------- screen shaders (from the Gem resource pack) ----------
-    private static final String[] SCREENS = { "charge", "aura", "flash", "wave1", "wave2", "wave3", "wave4" };
+    private static final String[] SCREENS = { "charge", "aura", "impact", "flash", "wave1", "wave2", "wave3", "wave4" };
 
     public static void screen(ServerPlayer p, String id, int ticks) {
         String name = p.getScoreboardName();
@@ -76,7 +88,8 @@ public final class Fx {
     }
     /** White crack, then a ring that bends the view as it travels outward. */
     public static void shock(ServerLevel l, Vec3 at, double radius) {
-        around(l, at, radius, "flash", 3);
+        around(l, at, radius, "impact", 2);
+        later(2, () -> around(l, at, radius, "flash", 1));
         later(3, () -> around(l, at, radius, "wave1", 2));
         later(5, () -> around(l, at, radius, "wave2", 2));
         later(7, () -> around(l, at, radius, "wave3", 2));
@@ -86,8 +99,11 @@ public final class Fx {
         for (String id : SCREENS) command("posteffect remove " + p.getScoreboardName() + " goldgem:" + id);
     }
 
+    static void voice(ServerPlayer holder) { quiet = Gem.isShard(holder.getOffhandItem()); }
+
     // ---------- particles ----------
     public static void p(ServerLevel l, ParticleOptions o, Vec3 at, int count, double spread, double speed) {
+        if (quiet) return;
         l.sendParticles(o, true, true, at.x, at.y, at.z, count, spread, spread, spread, speed);
     }
     public static void flash(ServerLevel l, Vec3 at) {
@@ -119,7 +135,7 @@ public final class Fx {
             double len = size * (i % 3 == 0 ? 1.8 : 1.0);
             line(l, i % 2 == 0 ? GOLD : WHITE, c, c.add(dir.scale(len)), 0.25);
             Vec3 tip = c.add(dir.scale(len));
-            l.sendParticles(ParticleTypes.END_ROD, true, true, tip.x, tip.y, tip.z, 0, dir.x, dir.y, dir.z, 0.25);
+            if (!quiet) l.sendParticles(ParticleTypes.END_ROD, true, true, tip.x, tip.y, tip.z, 0, dir.x, dir.y, dir.z, 0.25);
         }
     }
     /** Seven-pointed seal drawn flat on a plane. */
@@ -147,6 +163,7 @@ public final class Fx {
     /** Spawns a glowing block display. If beam is true it grows from its origin along local +Z. */
     public static String block(ServerLevel l, Vec3 at, String block, Vec3 scale, Quaternionf q, boolean beam, int life) {
         String tag = "gg_" + (displayId++) + "_" + System.nanoTime();
+        if (quiet) return tag;
         in(l, "summon minecraft:block_display " + xyz(at) + " {Tags:[\"gg_fx\",\"" + tag + "\"],block_state:{id:\"minecraft:"
                 + block + "\"},brightness:{sky:15,block:15},view_range:6f,width:240f,height:240f,teleport_duration:2,"
                 + nbt(centre(q, scale, beam), q, scale) + "}");

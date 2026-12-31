@@ -37,6 +37,7 @@ public final class Ritual {
                 ? new Vec3(table.getX() + 0.5, table.getY() + 1.05, table.getZ() + 0.5) : p.position().add(0, 0.1, 0);
         p.closeContainer();
         Shards.ascend(p, centre);
+        Fx.quiet = false;
     }
     private static void grant(ServerPlayer p, Data.Holder data) {
         if (!p.isAlive() || p.isSpectator()) return;

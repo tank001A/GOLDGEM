@@ -4,8 +4,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
-A = os.path.join(ROOT, 'src/main/resources/assets/goldgem')
-TINT = {'gold': (255, 184, 28), 'white': (255, 236, 180), 'amber': (255, 130, 0)}
+A = os.path.join(ROOT, 'build-pack/assets/goldgem')  # Gradle reads these from the zip
+TINT = {'gold': (255, 184, 28), 'white': (245, 245, 255), 'dark': (150, 100, 8), 'silver': (178, 190, 208), 'black': (6, 4, 8)}
 rng = np.random.default_rng(7)
 
 def write(path, data):
@@ -37,6 +37,132 @@ def flow(u, t, seed):
         out = out + np.sin(2 * math.pi * (k * u - t * (1 + k % 2)) + r.uniform(0, 6.3)) / k
     return out / 2.0
 
+def solid(alpha, colour):
+    a = (np.clip(alpha, 0, 1) * 255)[..., None]
+    rgb = np.ones(alpha.shape + (3,)) * np.array(colour, float)
+    return Image.fromarray(np.concatenate([rgb, a], -1).astype(np.uint8), 'RGBA')
+
+def paint(w, h, layers):
+    """Each layer is (draw function, fill, rim colour, glow colour)."""
+    out = Image.new('RGBA', (w, h))
+    for draw_fn, fill, rim, glow in layers:
+        mask = Image.new('L', (w * 2, h * 2), 0)
+        draw_fn(ImageDraw.Draw(mask), 2)
+        mask = mask.resize((w, h), Image.LANCZOS)
+        m = np.array(mask, float) / 255
+        if glow:
+            soft = np.array(mask.filter(ImageFilter.GaussianBlur(7)), float) / 255
+            out = Image.alpha_composite(out, solid(soft * 1.3, glow))
+        if rim:
+            out = Image.alpha_composite(out, solid(np.array(mask.filter(ImageFilter.MaxFilter(5)), float) / 255, rim))
+        out = Image.alpha_composite(out, solid(m, fill))
+    return out
+
+def poly(points, **style):
+    return lambda d, s: d.polygon([(x * s, y * s) for x, y in points], **({'fill': 255} | style))
+
+def segments(lines, width):
+    return lambda d, s: [d.line([(x * s, y * s) for x, y in pts], fill=255, width=int(width * s), joint='curve') for pts in lines]
+
+def rings(cx, cy, radii, width):
+    return lambda d, s: [d.ellipse([(cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s], outline=255, width=int(width * s)) for r in radii]
+
+def polar(c, r, a):
+    return (c + math.cos(a) * r, c + math.sin(a) * r)
+
+def motifs():
+    G, D, S, W, K = TINT['gold'], TINT['dark'], TINT['silver'], TINT['white'], TINT['black']
+    GREY = (105, 108, 118)
+
+    # eclipse: a black sun inside a turning corona
+    n, frames = 256, 12
+    y, x = (np.mgrid[0:n, 0:n] - (n - 1) / 2) / (n / 2)
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    strip = Image.new('RGBA', (n, n * frames))
+    for f in range(frames):
+        t = f / frames * 2 * math.pi
+        rays = (np.clip(np.sin(13 * a + t + 2 * np.sin(4 * a)), 0, 1) ** 3 * 0.8 + np.clip(np.sin(29 * a - t), 0, 1) ** 8) * np.exp(-(r - 0.46) * 4.5)
+        corona = (np.exp(-((r - 0.47) / 0.035) ** 2) + rays * (r > 0.46)) * np.clip((0.98 - r) * 6, 0, 1)
+        im = rgba(corona, G, 0.7)
+        im = Image.alpha_composite(im, solid((0.455 - r) * 90, K))
+        diamond = np.exp(-((r - 0.455) / 0.012) ** 2) * np.clip(np.cos(a - t), 0, 1) ** 6
+        strip.paste(Image.alpha_composite(im, rgba(diamond, W, 0.3)), (0, n * f))
+    save('eclipse', strip, True)
+
+    c = 256
+    flower = [rings(*polar(c, 62, i * math.pi / 3), [62], 2) for i in range(6)]
+    nodes = [polar(c, rr, i * math.pi / 3) for rr in (90, 180) for i in range(6)]
+    save('mandala', paint(512, 512, [
+        (rings(c, c, [246, 196], 9), K, G, None), (rings(c, c, [232, 214], 2), D, None, None)]
+        + [(fn, G, None, D) for fn in flower]
+        + [(segments([[p, q] for i, p in enumerate(nodes) for q in nodes[i + 1:]], 1), S, None, None),
+           (segments([[polar(c, 198, i * math.pi / 36), polar(c, 244, i * math.pi / 36 + 0.07)] for i in range(72)], 3), G, None, None),
+           (rings(c, c, [62, 18], 5), W, None, G)]))
+
+    c = 128
+    teeth = []
+    for i in range(20):
+        a = i * math.pi / 10
+        teeth += [polar(c, 100, a), polar(c, 122, a + 0.06), polar(c, 122, a + 0.2), polar(c, 100, a + 0.26)]
+    save('gear', paint(256, 256, [
+        (poly(teeth, fill=0, outline=255, width=14), S, K, None), (rings(c, c, [78], 6), GREY, K, None),
+        (segments([[polar(c, 26, i * math.pi / 3), polar(c, 92, i * math.pi / 3 + 0.35)] for i in range(6)], 7), S, K, None),
+        (rings(c, c, [28, 10], 5), G, K, D)]))
+
+    seam = [[(64, 40), (64, 140), (40, 164), (88, 216), (64, 240), (64, 344)], [(36, 80), (64, 108), (92, 80)], [(36, 304), (64, 276), (92, 304)]]
+    save('monolith', paint(128, 384, [
+        (poly([(64, 6), (116, 60), (104, 366), (24, 366), (12, 60)]), K, S, None),
+        (segments(seam, 4), G, None, D), (rings(64, 190, [13], 4), W, None, G)]))
+
+    r = np.random.default_rng(11)
+    cracks, veins = [], []
+    for i in range(11):
+        a = i * 2 * math.pi / 11 + r.uniform(-0.2, 0.2)
+        pts = [(256, 256)]
+        for k in range(1, 9):
+            a += r.uniform(-0.28, 0.28)
+            px, py = pts[-1]
+            pts.append((px + math.cos(a) * 29, py + math.sin(a) * 29))
+            if k % 3 == 0:
+                b = a + r.choice((-0.9, 0.9))
+                veins.append([pts[-1], (pts[-1][0] + math.cos(b) * 40, pts[-1][1] + math.sin(b) * 40)])
+        cracks.append(pts)
+    save('crack', paint(512, 512, [(segments(cracks, 11), K, G, D), (segments(veins, 5), K, G, None)]))
+
+    vine = [polar(c, 92 + 12 * math.sin(i / 120 * 2 * math.pi * 7), i / 120 * 2 * math.pi) for i in range(121)]
+    twin = [polar(c, 92 - 12 * math.sin(i / 120 * 2 * math.pi * 7), i / 120 * 2 * math.pi) for i in range(121)]
+    spikes = []
+    for i in range(28):
+        a = i * math.pi / 14
+        out = 1 if i % 2 else -1
+        spikes.append(poly([polar(c, 92, a - 0.07), polar(c, 92 + out * 33, a + 0.12), polar(c, 92, a + 0.07)]))
+    save('thorns', paint(256, 256, [(segments([vine, twin], 7), K, G, None)] + [(fn, K, D, None) for fn in spikes]))
+
+    quill = [(32, 4), (48, 70), (56, 140), (44, 214), (32, 252), (20, 214), (8, 140), (16, 70)]
+    barbs = [[(32, yy), (32 + side * 22, yy - 26)] for yy in range(60, 232, 17) for side in (-1, 1)]
+    for name, fill, rim, line in (('feather_black', K, G, D), ('feather_gold', D, G, W), ('feather_silver', S, W, GREY)):
+        save(name, paint(64, 256, [(poly(quill), fill, rim, None), (segments(barbs, 1.5), line, None, None), (segments([[(32, 14), (32, 250)]], 3), rim, None, None)]))
+
+    outline = [(64, 378), (38, 318), (30, 116), (64, 138), (98, 116), (90, 318)]
+    save('blade_dark', paint(128, 384, [
+        (poly(outline), K, G, D), (segments([[(64, 150), (64, 352)]], 5), G, None, G),
+        (poly([(6, 82), (50, 96), (64, 76), (78, 96), (122, 82), (84, 122), (64, 112), (44, 122)]), S, K, None),
+        (segments([[(64, 80), (64, 30)]], 11), K, S, None), (rings(64, 20, [13], 5), G, K, D)]))
+
+    curve = [polar(128, 100, math.pi * (1.06 + 0.88 * i / 40)) for i in range(41)]
+    curve = [(x, y + 22) for x, y in curve]
+    inner = [(x, y + 34 * math.sin(math.pi * i / 40)) for i, (x, y) in enumerate(curve)]
+    save('crescent_dark', paint(256, 256, [(poly(curve + inner[::-1]), K, G, G), (segments([[(x, y - 16) for x, y in curve[6:-6]]], 3), S, None, None)]))
+
+    save('card_dark', paint(128, 192, [
+        (lambda d, s: d.rounded_rectangle([12 * s, 12 * s, 116 * s, 180 * s], radius=10 * s, fill=255), K, S, None),
+        (lambda d, s: d.rounded_rectangle([22 * s, 22 * s, 106 * s, 170 * s], radius=6 * s, outline=255, width=3 * s), G, None, None),
+        (poly([(64 + math.cos(i * math.pi / 8) * (34 if i % 2 == 0 else 11), 96 + math.sin(i * math.pi / 8) * (34 if i % 2 == 0 else 11)) for i in range(16)]), S, None, W),
+        (rings(64, 96, [42], 3), D, None, None), (lambda d, s: d.ellipse([54 * s, 86 * s, 74 * s, 106 * s], fill=255), K, G, None)]))
+    for name, fill, rim in (('shard_black', K, G), ('shard_silver', S, W), ('shard_dark', D, G)):
+        save(name, paint(128, 128, [(poly([(64, 6), (92, 48), (78, 112), (52, 122), (34, 60)]), fill, rim, None),
+                                    (segments([[(64, 6), (78, 112)], [(34, 60), (92, 48)]], 3), rim, None, None)]))
+
 def strips():
     n, frames = 64, 16
     y, x = np.mgrid[0:n, 0:n] / (n - 1)
@@ -50,9 +176,15 @@ def strips():
             body = np.exp(-(d / 0.055) ** 2) + 0.55 * np.exp(-(d / 0.17) ** 2) * (0.75 + 0.35 * flow(x * 2, t, 2))
             threads = 0.5 * np.exp(-((y - 0.5 - 0.22 * flow(x, t, 3)) / 0.025) ** 2)
             edge = np.clip(1 - (np.abs(y - 0.5) * 2) ** 4, 0, 1)
-            ribbon.append(rgba((body + threads) * taper * edge, tint))
+            im = rgba((body + threads) * taper * edge, tint)
+            if key == 'black':
+                ink = np.clip(np.exp(-(d / 0.12) ** 4) * taper * 1.3, 0, 1)
+                rim = np.clip(np.exp(-((d - 0.15) / 0.035) ** 2) * taper + threads * 0.6, 0, 1)
+                im = Image.alpha_composite(rgba(rim, TINT['gold']), solid(ink, TINT['black']))
+            ribbon.append(im)
             streak = np.clip(flow(x * 3, 0, 4) + 0.6 * flow(y + 0.3 * flow(x, 0, 5), t, 6) + 0.35, 0, 1)
-            veil.append(rgba(streak * np.clip(np.sin(math.pi * y), 0, 1) ** 0.3, tint, 0.85, 0.6))
+            amount = streak * np.clip(np.sin(math.pi * y), 0, 1) ** 0.3
+            veil.append(solid(amount * 0.92, tint) if key == 'black' else rgba(amount, tint, 0.85, 0.6))
         for name, seq in (('ribbon', ribbon), ('veil', veil)):
             strip = Image.new('RGBA', (n, n * frames))
             for f, im in enumerate(seq): strip.paste(im, (0, n * f))
@@ -192,6 +324,8 @@ layout(std140) uniform GemConfig {
     float RingStrength;
     float Flash;
     float Dim;
+    float Mono;
+    float Impact;
 };
 
 void main() {
@@ -227,6 +361,19 @@ void main() {
     col = mix(col, vec3(grey) * vec3(1.1, 0.95, 0.7), Dim * 0.6);
     col *= 1.0 - Dim * edge * 0.85;
 
+    // drain the world to silver and ink while gold keeps its colour
+    float gold = smoothstep(0.08, 0.3, col.r - col.b);
+    float lum = dot(col, vec3(0.3, 0.6, 0.1));
+    vec3 silver = vec3(smoothstep(0.04, 0.85, lum)) * vec3(0.92, 0.95, 1.05);
+    col = mix(col, silver, Mono * (1.0 - gold));
+
+    // impact frame: hard black and white with gold speed lines
+    float angle = atan(p.y, p.x);
+    float streak = step(0.86, fract(sin(floor(angle * 45.0) * 91.7) * 437.5)) * smoothstep(0.22, 0.6, dist);
+    vec3 frame = mix(vec3(0.02), vec3(0.95), step(0.42, lum));
+    frame = mix(frame, vec3(1.0, 0.76, 0.2), streak);
+    col = mix(col, frame, Impact);
+
     col += vec3(1.0, 0.8, 0.35) * wave * 0.35;
     col = mix(col, vec3(1.0, 0.95, 0.8), Flash * (1.0 - edge * 0.5));
     fragColor = vec4(col, 1.0);
@@ -245,8 +392,8 @@ void main() {
 }
 '''
 
-def effect(name, bloom, ring, ring_strength, flash, dim):
-    values = {'Bloom': bloom, 'Ring': ring, 'RingStrength': ring_strength, 'Flash': flash, 'Dim': dim}
+def effect(name, bloom, ring, ring_strength, flash, dim, mono=0, impact=0):
+    values = {'Bloom': bloom, 'Ring': ring, 'RingStrength': ring_strength, 'Flash': flash, 'Dim': dim, 'Mono': mono, 'Impact': impact}
     def step(src, dst, shader, uniforms):
         p = {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': shader,
              'inputs': [{'sampler_name': 'In', 'target': src, 'bilinear': True}], 'output': dst}
@@ -266,17 +413,19 @@ save('ward', painted(256, 256, ward, glow=(3, 9), strength=(0.8, 0.5)))
 save('card', painted(128, 192, card, glow=(2, 8)))
 save('shard', painted(128, 128, shard, glow=(3, 9)))
 sun()
+motifs()
 
 os.makedirs(f'{A}/shaders/post', exist_ok=True)
 open(f'{A}/shaders/post/gem.fsh', 'w').write(SHADER)
 open(f'{A}/shaders/post/copy.fsh', 'w').write(COPY)
-effect('charge', 0.6, 0, 0, 0, 0.8)
-effect('aura', 1.0, 0, 0, 0, 0.15)
-effect('flash', 1.6, 0.05, 1.0, 0.65, 0)
-effect('wave1', 1.5, 0.22, 1.0, 0.3, 0)
-effect('wave2', 1.3, 0.45, 0.8, 0.1, 0)
-effect('wave3', 1.2, 0.70, 0.55, 0, 0)
-effect('wave4', 1.0, 0.95, 0.3, 0, 0)
+effect('charge', 0.8, 0, 0, 0, 0.75, mono=0.9)
+effect('aura', 1.2, 0, 0, 0, 0.3, mono=0.6)
+effect('impact', 0.6, 0, 0, 0, 0, impact=0.92)
+effect('flash', 1.6, 0.05, 1.0, 0.55, 0)
+effect('wave1', 1.5, 0.22, 1.0, 0.25, 0, mono=0.9)
+effect('wave2', 1.3, 0.45, 0.8, 0.1, 0, mono=0.7)
+effect('wave3', 1.2, 0.70, 0.55, 0, 0, mono=0.45)
+effect('wave4', 1.0, 0.95, 0.3, 0, 0, mono=0.2)
 
 with zipfile.ZipFile(f'{ROOT}/goldgem-pack.zip', 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('pack.mcmeta', json.dumps({'pack': {'description': 'Gold Gem visuals', 'min_format': 97, 'max_format': 97}}))

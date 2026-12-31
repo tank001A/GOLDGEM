@@ -9,7 +9,11 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
+// all art lives in goldgem-pack.zip, so there are only a few files to upload
+sourceSets.main.resources.exclude 'assets/goldgem/items/**', 'assets/goldgem/models/**', 'assets/goldgem/textures/**',
+        'assets/goldgem/post_effect/**', 'assets/goldgem/shaders/**'
 processResources {
+    from(zipTree('goldgem-pack.zip')) { include 'assets/**' }
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand 'version': project.version }
 }

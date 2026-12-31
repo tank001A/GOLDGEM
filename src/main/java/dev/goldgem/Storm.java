@@ -36,7 +36,7 @@ public final class Storm {
         for (int i = 0; i < 46; i++) {
             Vector3f d = v(r.nextGaussian(), Math.abs(r.nextGaussian()), r.nextGaussian()).normalize();
             Vector3f from = new Vector3f(d).mul(9 + r.nextFloat() * 7);
-            motes.line(from, new Vector3f(from).mul(0.72f), 0.07, v(-d.z, 0, d.x + 0.001), r.nextBoolean() ? GOLD : WHITE, 255);
+            motes.line(from, new Vector3f(from).mul(0.72f), 0.07, v(-d.z, 0, d.x + 0.001), r.i % 3 == 0 ? BLACK : i % 3 == 1 ? GOLD : SILVER, 255);
         }
 
         int segments = 15;
@@ -57,15 +57,15 @@ public final class Storm {
                 Vector3f flat = v(-(next.z - last.z), 0, next.x - last.x + 0.001).normalize();
                 Vector3f upright = new Vector3f(next).sub(last).cross(flat);
                 double width = 0.75 - 0.6 * t;
-                steps.get(i).line(last, next, width, flat, k % 3 == 0 ? WHITE : GOLD, 255)
-                        .line(last, next, width, upright, k % 3 == 1 ? AMBER : GOLD, 255); // crossed, so it has volume
+                steps.get(i).line(last, next, width, flat, new int[] { GOLD, BLACK, SILVER, WHITE, DARK }[k % 5], 255)
+                        .line(last, next, width, upright, new int[] { DARK, GOLD, BLACK, GOLD, BLACK }[k % 5], 255); // crossed, so it has volume
                 last = next;
             }
         }
 
-        Model sun = new Model().picture("sun", 9, 9, false);
-        Model heart = new Model().picture("seal", 5, 5, false);
-        Model floor = new Model().picture("seal", 10, 10, true);
+        Model sun = new Model().picture("eclipse", 10, 10, false);
+        Model heart = new Model().picture("mandala", 14, 14, false);
+        Model floor = new Model().picture("crack", 14, 14, true);
         Model slabs = new Model(), far = new Model();
         for (int i = 0; i < 46; i++) {
             boolean distant = i >= 30;
@@ -74,7 +74,8 @@ public final class Storm {
             Vector3f at = v(Math.cos(a) * d, 0.5 + r.nextDouble() * d * 0.7, Math.sin(a) * d);
             Vector3f x = v(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).normalize().mul((float) size);
             Vector3f y = v(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).cross(x).normalize().mul((float) (size * 1.4));
-            (distant ? far : slabs).sprite("shard", at, x, y);
+            if (distant) far.sprite("monolith", v(at.x, at.y, at.z), v(size, 0, 0).rotateY((float) -a + 1.57f), v(0, size * 3, 0));
+            else slabs.sprite(new String[] { "shard", "shard_black", "shard_silver", "shard_black" }[i % 4], at, x, y);
         }
 
         List<Model> all = new ArrayList<>(steps);
@@ -116,8 +117,9 @@ public final class Storm {
                     Fx.p(level, net.minecraft.core.particles.ParticleTypes.END_ROD, at, 14, 0.2, 0.25);
                 }
                 Fx.sound(level, origin, "entity.generic.explode", 5, 0.5f);
+                if (caster != null) Motifs.orrery(caster, level, origin, Math.max(30, life - 40));
                 sun.spawn(level, sunAt, facing, one(0.05));
-                heart.spawn(level, sunAt, facing, one(0.05));
+                heart.spawn(level, sunAt.add(behind.x * 0.04, 0, behind.z * 0.04), facing, one(0.05));
                 slabs.spawn(level, origin, yaw(0), one(scale));
                 far.spawn(level, origin, yaw(0), one(scale));
                 Fx.around(level, origin, 48, "aura", Math.max(20, life - 38));

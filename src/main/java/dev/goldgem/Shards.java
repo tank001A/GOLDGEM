@@ -24,64 +24,59 @@ public final class Shards {
         return m.life(life + 3);
     }
 
-    // ================= REGALIA: torn wings, a broken halo and orbiting wreckage =================
+    // ================= REGALIA: eclipse halo, three ranks of feathers, orbiting wreckage =================
     public static final class Regalia {
-        private final Model left = wing(-1), right = wing(1), halo = new Model(), wreck = new Model();
+        private final Model left = wing(-1), right = wing(1), halo = new Model(), gear = new Model(), wreck = new Model(), floor = new Model();
         private Regalia(ServerLevel l, Vec3 at) {
-            halo.picture("sun", 2, 2, false);
+            halo.picture("eclipse", 1.6, 1.6, false);
+            gear.picture("gear", 2.3, 2.3, false);
+            floor.picture("thorns", 2.6, 2.6, true);
             Random r = new Random();
-            for (int i = 0; i < 20; i++) {
-                double a = r.nextDouble() * Math.PI * 2, d = 2.5 + r.nextDouble() * 5, size = 0.06 + r.nextDouble() * 0.3;
-                wreck.panel(v(Math.cos(a) * d, r.nextDouble() * 4 - 0.5, Math.sin(a) * d), v(size, size * r.nextGaussian(), 0),
-                        v(-size * 0.3, size * 0.5, size * r.nextGaussian() * 0.4), i % 3 == 0 ? WHITE : GOLD, 210);
+            String[] kinds = { "shard_black", "shard", "shard_silver", "shard_black", "shard_dark" };
+            for (int i = 0; i < 24; i++) {
+                double a = r.nextDouble() * Math.PI * 2, d = 2.5 + r.nextDouble() * 5, size = 0.12 + r.nextDouble() * 0.4;
+                wreck.sprite(kinds[i % 5], v(Math.cos(a) * d, r.nextDouble() * 4 - 0.5, Math.sin(a) * d),
+                        v(size, size * r.nextGaussian() * 0.5, 0), v(0, size * 1.5, size * r.nextGaussian() * 0.5));
             }
-            left.spawn(l, at, none(), one(0.05));
-            right.spawn(l, at, none(), one(0.05));
-            halo.spawn(l, at, none(), one(0.05));
-            wreck.spawn(l, at, none(), one(0.05));
+            for (Model m : parts()) m.spawn(l, at, none(), one(0.05));
         }
+        private List<Model> parts() { return List.of(left, right, halo, gear, wreck, floor); }
         private static Model wing(int s) {
             Model m = new Model();
-            Random r = new Random(41 + s); // each side is broken differently
-            for (int i = 0; i < 5; i++) {
-                double a = Math.toRadians(68 - i * 27 + r.nextGaussian() * 6), len = 5.2 - i * 0.65 + r.nextGaussian() * 0.4;
-                Vector3f root = v(s * 0.08 * i, -i * 0.1, 0);
-                Vector3f knee = v(s * Math.cos(a + 0.3) * len * 0.5, Math.sin(a + 0.3) * len * 0.5, -0.5 - r.nextDouble()).add(root);
-                Vector3f tip = v(s * Math.cos(a) * len, Math.sin(a) * len, -1 - r.nextDouble() * 1.6).add(root);
-                Vector3f spur = v(s * (0.5 + r.nextDouble()), -0.4 - r.nextDouble(), r.nextGaussian() * 0.4).add(knee);
-                m.line(root, knee, 0.3 - i * 0.02, out(), i % 2 == 0 ? GOLD : WHITE, 220);
-                m.line(knee, tip, 0.2, out(), i % 2 == 0 ? WHITE : GOLD, 210);
-                m.line(knee, spur, 0.09, out(), GOLD, 200);
-            }
+            rank(m, s, "feather_black", 7, 80, 17, 4.8, -0.38);
+            rank(m, s, "feather_gold", 5, 62, 19, 3.3, -0.27);
+            rank(m, s, "feather_silver", 5, 45, 18, 1.9, -0.16);
             return m;
+        }
+        private static void rank(Model m, int s, String feather, int count, double top, double step, double length, double depth) {
+            for (int i = 0; i < count; i++) {
+                double a = Math.toRadians(top - i * step), len = length * (1 - i * 0.055);
+                Vector3f dir = v(s * Math.cos(a), Math.sin(a), 0);
+                Vector3f centre = new Vector3f(dir).mul((float) (len / 2 + 0.15)).add(0, -i * 0.04f, (float) (depth + i * 0.006));
+                m.sprite(feather, centre, v(-dir.y * len * 0.13, dir.x * len * 0.13, 0), new Vector3f(dir).mul((float) len / 2));
+            }
         }
         void update(ServerPlayer p, int time) {
             if (time % 3 != 0) return;
             Vec3 at = p.position();
-            left.move(at);
-            right.move(at);
-            halo.move(at);
-            wreck.move(at);
+            for (Model m : parts()) m.move(at);
             if (time % 6 != 0) return;
             Quaternionf body = yaw(-Math.toRadians(p.getYRot()));
             boolean flying = p.getAbilities().flying;
             double flap = Math.sin(time * (flying ? 0.16 : 0.07)) * (flying ? 0.45 : 0.18);
             for (int s = -1; s <= 1; s += 2) {
-                Vector3f root = body.transform(v(s * 0.25, 1.35, -0.45));
+                Vector3f root = body.transform(v(s * 0.25, 1.35, -0.2));
                 (s < 0 ? left : right).pose(new Vec3(root.x, root.y, root.z), new Quaternionf(body).rotateY((float) (s * flap)),
                         one(flying ? 1.35 : 1), 1, 6);
             }
-            Vector3f head = body.transform(v(0, 2.2, -0.55));
-            halo.pose(new Vec3(head.x, head.y, head.z), new Quaternionf(body).rotateZ(time * 0.02f), one(1), 1, 6);
+            Vector3f head = body.transform(v(0, 2.3, -0.7));
+            halo.pose(new Vec3(head.x, head.y, head.z), new Quaternionf(body).rotateZ(time * 0.015f), one(1), 1, 6);
+            gear.pose(new Vec3(head.x, head.y, head.z - 0.01), new Quaternionf(body).rotateZ(-time * 0.025f), one(1), 1, 6);
             wreck.pose(new Vec3(0, Math.sin(time * 0.04) * 0.3, 0), yaw(time * 0.012), one(1), 1, 6);
+            floor.pose(new Vec3(0, 0.08, 0), yaw(-time * 0.02), one(1), 1, 6);
         }
         boolean lost(ServerPlayer p) { return left.level != p.level(); }
-        void kill() {
-            left.kill();
-            right.kill();
-            halo.kill();
-            wreck.kill();
-        }
+        void kill() { parts().forEach(Model::kill); }
     }
     static Regalia regalia(ServerPlayer p) { return new Regalia(p.level(), p.position()); }
 
@@ -94,7 +89,7 @@ public final class Shards {
         for (int i = 0; i < 18; i++) {
             double a = i * Math.PI / 9, far = 15 + (i % 3) * 3;
             rays.line(v(Math.cos(a) * 11, Math.sin(a) * 6, -0.2), v(Math.cos(a) * far, Math.sin(a) * far * 0.55, -0.2),
-                    0.22, out(), i % 2 == 0 ? GOLD : AMBER, 200);
+                    0.3, out(), i % 3 == 0 ? GOLD : i % 3 == 1 ? BLACK : SILVER, 200);
         }
         Model seal = new Model().picture("seal", 4, 4, true);
         Model chains = new Model();
@@ -102,7 +97,7 @@ public final class Shards {
             for (int i = 0; i < 9; i++) {
                 double t = i / 9.0, u = (i + 1) / 9.0;
                 chains.line(v(s * (8 * (1 - t) + Math.sin(t * 9) * 0.5), 11 * (1 - t) + 1, 0),
-                        v(s * (8 * (1 - u) + Math.sin(u * 9) * 0.5), 11 * (1 - u) + 1, 0), 0.2, out(), i % 2 == 0 ? GOLD : WHITE, 220);
+                        v(s * (8 * (1 - u) + Math.sin(u * 9) * 0.5), 11 * (1 - u) + 1, 0), 0.28, out(), i % 2 == 0 ? BLACK : SILVER, 220);
             }
         }
         double turn = facing(p.position().subtract(victim.position()));
@@ -152,7 +147,7 @@ public final class Shards {
                 .line(v(-2, 0.05, 0), v(8, 0.05, 0), 0.4, up(), GOLD, 240);
         List<Model> cards = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
-            Model card = new Model().picture("card", 1.5, 2.25, false);
+            Model card = new Model().picture(i % 2 == 0 ? "card" : "card_dark", 1.5, 2.25, false);
             cards.add(card);
         }
         Vec3 start = p.position().add(0, 0.15, 0);
@@ -204,7 +199,7 @@ public final class Shards {
     static void heavenfall(ServerLevel level, Vec3 ground) {
         Model sword = new Model().sprite("blade", v(0, 14, 0), v(5, 0, 0), v(0, 15, 0))
                 .sprite("blade", v(0, 14, 0), v(0, 0, 5), v(0, 15, 0));
-        Model halo = new Model().picture("sun", 9, 9, true);
+        Model halo = new Model().picture("eclipse", 9, 9, true);
         Model crack = new Model().picture("seal", 9, 9, true);
         sword.spawn(level, ground.add(0, 45, 0), none(), one(1));
         halo.spawn(level, ground.add(0, 34, 0), none(), one(0.05));
@@ -243,7 +238,7 @@ public final class Shards {
             halos.add(new Model().picture("seal", 7 + i * 2, 7 + i * 2, true));
         }
         Model floor = new Model().picture("seal", 30, 30, true).ring(50, 40, 0.5, up(), GOLD, 220);
-        Model crown = new Model().picture("sun", 16, 16, true);
+        Model crown = new Model().picture("eclipse", 16, 16, true);
         crown.spawn(level, base.add(0, 52, 0), none(), one(0.05));
         Fx.around(level, base, 50, "aura", 125);
         Fx.later(2, () -> Fx.shock(level, base, 60));
@@ -303,7 +298,7 @@ public final class Shards {
     static void reliquary(ServerLevel level, Vec3 at) {
         Model cage = new Model().icosahedron(2.4, 0.11, GOLD, 240);
         Model core = new Model().icosahedron(1.1, 0.08, WHITE, 255);
-        Model sun = new Model().picture("sun", 5, 5, false);
+        Model sun = new Model().picture("eclipse", 5, 5, false);
         Fx.shock(level, at, 32);
         cage.spawn(level, at, none(), one(0.05));
         core.spawn(level, at, none(), one(0.05));
@@ -375,7 +370,7 @@ public final class Shards {
             for (int i = 0; i < 10; i++) {
                 double a = i * Math.PI / 5;
                 jaw.line(v(Math.cos(a) * 2, 0, Math.sin(a) * 2), v(Math.cos(a) * 1.3, -s * 1.4, Math.sin(a) * 1.3), 0.28,
-                        v(Math.cos(a), 0, Math.sin(a)), WHITE, 230);
+                        v(Math.cos(a), 0, Math.sin(a)), BLACK, 230);
             }
             jaw.spawn(level, at.add(0, s * 4, 0), none(), one(1));
             Fx.later(3, () -> jaw.pose(new Vec3(0, -s * 2.9, 0), yaw(s), one(1), 1, 14));
@@ -407,11 +402,13 @@ public final class Shards {
     static void ascend(ServerPlayer p, Vec3 c) {
         ServerLevel level = p.level();
         ASCENDING.add(p.getUUID());
+        Fx.quiet = true;
+        Motifs.rite(level, c);
         Model seal = new Model().picture("seal", 12, 12, true);
-        Model zenith = new Model().picture("sun", 30, 30, true);
+        Model zenith = new Model().picture("eclipse", 30, 30, true);
         Fx.around(level, c, 64, "charge", 88);
         List<Model> beam = List.of(new Model().tube(0.6, 250, 6, WHITE, 255), new Model().tube(1.6, 250, 8, GOLD, 120),
-                new Model().tube(3.4, 250, 10, AMBER, 50));
+                new Model().tube(3.4, 250, 10, AMBER, 50), new Model().tube(5.5, 250, 12, BLACK, 90));
         List<Model> halos = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             halos.add(new Model().picture("seal", 6 + i, 6 + i, true));

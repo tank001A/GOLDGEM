@@ -46,8 +46,10 @@ public class GoldGem implements ModInitializer {
                 Passives.tick(p, time);
                 Powers.tick(p, time);
                 Ritual.tick(p);
+                Fx.quiet = false;
             }
             if (time % 5 == 0) Powers.maintainMarks();
+            Fx.quiet = false;
             Fx.tick();
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {

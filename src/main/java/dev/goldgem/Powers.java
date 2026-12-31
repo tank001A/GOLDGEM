@@ -64,6 +64,7 @@ public final class Powers {
     }
 
     static void tick(ServerPlayer p, int time) {
+        Fx.voice(p);
         boolean active = Gem.active(p);
         // Vanilla clients send nothing for an empty-handed click on air, so long reach is how we catch it.
         boolean fists = wantsRayler(p);
@@ -86,6 +87,7 @@ public final class Powers {
         ServerPlayer victim = Fx.server.getPlayerList().getPlayerByName(message.substring(0, message.length() - 1).trim());
         if (victim == null || victim == p) return false;
         ServerLevel level = victim.level();
+        Fx.voice(p);
         long now = Fx.server.overworld().getGameTime();
         Data.Holder data = Data.of(p.getUUID());
         Data.Mark old = data.marks.get(victim.getUUID().toString());
@@ -102,6 +104,7 @@ public final class Powers {
         data.marks.put(victim.getUUID().toString(), mark);
         Data.save();
         if (Gem.shard(p)) Shards.eye(p, victim);
+        if (Gem.shard(p)) Motifs.omen(p, victim);
         theEye(p, victim);
         return true;
     }
@@ -139,6 +142,8 @@ public final class Powers {
                 ServerPlayer v = Fx.server.getPlayerList().getPlayer(UUID.fromString(id));
                 if (v == null) return;
                 boolean glow = awake && now < mark.glowUntil;
+                ServerPlayer marker = Fx.server.getPlayerList().getPlayer(UUID.fromString(holderId));
+                Fx.quiet = marker != null && Gem.shard(marker);
                 if (glow) {
                     if (!mark.glowing) Fx.command("team join gg_mark " + mark.name);
                     v.addEffect(new MobEffectInstance(MobEffects.GLOWING, 30, 0, false, false));
@@ -179,6 +184,7 @@ public final class Powers {
         boolean marked = Data.of(p.getUUID()).marks.values().stream().anyMatch(m -> m.name.equalsIgnoreCase(name));
         ServerPlayer v = Fx.server.getPlayerList().getPlayerByName(name);
         if (!marked || v == null) { Fx.bar(p, "That soul is beyond reach"); return; }
+        Fx.voice(p);
         fold(p.level(), p.position().add(0, 1, 0));
         if (Gem.shard(p)) { Shards.gate(p.level(), p.position().add(0, 1, 0)); Shards.gate(v.level(), v.position().add(0, 1, 0)); }
         Vec3 to = v.position();
@@ -214,6 +220,7 @@ public final class Powers {
         if (nearby(p).isEmpty()) { MISFORTUNE.put(p.getUUID(), (long) time + 100); return; }
         MISFORTUNE.put(p.getUUID(), (long) time + 600 + RANDOM.nextInt(1200));
         if (Gem.shard(p)) Shards.dial(p);
+        if (Gem.shard(p)) Motifs.clockwork(p);
         wheel(p);
     }
     /** A giant roulette wheel of fate spins beneath everyone's feet, slows, and breaks. */
@@ -260,6 +267,7 @@ public final class Powers {
             Fx.star(level, c, 2.2, 48);
             Fx.shatter(level, c, 14, 3, "gold_block");
             Fx.light(level, c, 12);
+            if (Gem.shard(p)) Motifs.verdict(p, level, c, p.getLookAngle());
             v.hurtServer(level, radiance(level, p), 0.5f + RANDOM.nextFloat() * 9.5f);
             Collections.shuffle(pool);
             for (int i = 0; i < count; i++) v.addEffect(new MobEffectInstance(pool.get(i), 400, 0));
@@ -270,6 +278,7 @@ public final class Powers {
     static void rayler(ServerPlayer p) {
         Data.Holder data = Data.of(p.getUUID());
         if (CASTING.contains(p.getUUID()) || !ready(p, data.raylerAt, 3 * 60 * 60_000L, "Rayler")) return;
+        Fx.voice(p);
         data.raylerAt = System.currentTimeMillis();
         Data.save();
         CASTING.add(p.getUUID());
@@ -399,6 +408,7 @@ public final class Powers {
         if (!Gem.active(p) || !p.getMainHandItem().is(Items.GOLDEN_APPLE) || !p.hasLineOfSight(target)) return false;
         Data.Holder data = Data.of(p.getUUID());
         if (CASTING.contains(p.getUUID()) || !ready(p, data.blitzAt, 5 * 60_000L, "Gilded Blitz")) return false;
+        Fx.voice(p);
         data.blitzAt = System.currentTimeMillis();
         Data.save();
         CASTING.add(p.getUUID());
@@ -417,6 +427,7 @@ public final class Powers {
             Vec3 t = target.position();
             Vec3 to = t.add(side.scale(hit == 0 ? 2.2 : hit == 1 ? -2.2 : 0)).add(0, hit == 2 ? 2.5 : 0.2, 0);
             statue(level, from);
+            if (Gem.shard(p)) Motifs.echo(p, level, from);
             Fx.in(level, "tp " + p.getScoreboardName() + " " + Fx.f(to.x) + " " + Fx.f(to.y) + " " + Fx.f(to.z)
                     + " facing " + Fx.f(t.x) + " " + Fx.f(t.y + 1) + " " + Fx.f(t.z));
             Vec3 c = t.add(0, 1, 0);
@@ -424,6 +435,7 @@ public final class Powers {
             Fx.line(level, Fx.WHITE, from.add(0, 1.3, 0), to.add(0, 1.3, 0), 0.2);
             Fx.star(level, c, 2 + hit, 40 + hit * 20);
             if (Gem.shard(p)) Shards.slash(level, c, to.subtract(from), hit);
+            if (Gem.shard(p)) Motifs.cut(p, level, c, to.subtract(from), hit);
             Fx.ring(level, Fx.WHITE, c, to.subtract(from).normalize(), 2.5, 56, 0);
             Fx.light(level, c, 14);
             Fx.sound(level, c, "item.trident.thunder", 2, 1.2f + hit * 0.3f);
@@ -437,6 +449,7 @@ public final class Powers {
             push(level, target, new Vec3(0, -1.5, 0));
             if (Gem.shard(p)) {
                 Shards.heavenfall(level, t);
+                Motifs.execution(p, level, t);
             }
             judgement(level, c);
             p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100, 0, false, false));
@@ -495,6 +508,7 @@ public final class Powers {
         ServerPlayer target = found;
         Vec3 base = target.position();
         if (Gem.shard(p)) Shards.cathedral(p, level, base);
+        if (Gem.shard(p)) Motifs.nave(p, level, base);
         target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 120, 1));
         Vec3 thin = new Vec3(5, 0.01, 5), tall = new Vec3(5, 80, 5);
         String outer = Fx.block(level, base, "white_stained_glass", thin, Fx.spin(0, 0, 0), false, 130);

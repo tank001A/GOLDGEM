@@ -12,7 +12,8 @@ import org.joml.Vector3f;
  * glowing, double-sided, full-bright quads.
  */
 public final class Geo {
-    static final int GOLD = 0xFFC61A, AMBER = 0xFF9D00, PALE = 0xFFE9A0, WHITE = 0xFFFFFF;
+    static final int GOLD = 0xFFC61A, AMBER = 0x966408, PALE = 0xB2BED0, WHITE = 0xFFFFFF, BLACK = 0x060408;
+    static final int DARK = AMBER, SILVER = PALE;
 
     static Vector3f v(double x, double y, double z) { return new Vector3f((float) x, (float) y, (float) z); }
     static Quaternionf yaw(double radians) { return new Quaternionf().rotationY((float) radians); }
@@ -20,7 +21,9 @@ public final class Geo {
 
     private record Quad(Vector3f c, Vector3f x, Vector3f y, String tex, boolean ribbon) {} // x and y are half edges
 
-    private static String colour(int rgb) { return rgb == WHITE || rgb == PALE ? "white" : rgb == AMBER ? "amber" : "gold"; }
+    private static String colour(int rgb) {
+        return rgb == WHITE ? "white" : rgb == SILVER ? "silver" : rgb == DARK ? "dark" : rgb == BLACK ? "black" : "gold";
+    }
 
     public static final class Model {
         private final List<Quad> quads = new ArrayList<>();
@@ -30,7 +33,9 @@ public final class Geo {
 
         Model quad(Vector3f c, Vector3f x, Vector3f y, int rgb, int alpha) {
             boolean small = Math.max(x.length(), y.length()) < 1.6f;
-            quads.add(new Quad(c, x, y, small ? "shard" : "veil_" + colour(rgb), false));
+            String tone = colour(rgb);
+            String shard = tone.equals("gold") || tone.equals("white") ? "shard" : "shard_" + tone;
+            quads.add(new Quad(c, x, y, small ? shard : "veil_" + tone, false));
             return this;
         }
         /** Every pack quad is already visible from both sides. */
