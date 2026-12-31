@@ -37,6 +37,7 @@ public class GoldGem implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             server.getPlayerList().getPlayers().forEach(Passives::restore);
             Fx.shutdown();
+            Totality.clear();
             Data.save();
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -59,7 +60,8 @@ public class GoldGem implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> Passives.forget(handler.getPlayer()));
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
-                !Passives.blocksProjectile(entity, source) && !Passives.shielded(entity, source));
+                !Passives.blocksProjectile(entity, source) && !Passives.shielded(entity, source)
+                && !(source.getEntity() != null && Totality.frozen(source.getEntity().getUUID())));
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
             if (entity instanceof ServerPlayer p) {
                 if (Passives.saviour(p, source)) return false;
@@ -76,6 +78,7 @@ public class GoldGem implements ModInitializer {
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, params) -> !Powers.mark(sender, message.signedContent()));
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (Totality.frozen(player.getUUID())) return InteractionResult.FAIL;
             if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND && Gem.isCompass(p.getMainHandItem())) {
                 Powers.openCompass(p);
                 return InteractionResult.SUCCESS;
@@ -83,6 +86,7 @@ public class GoldGem implements ModInitializer {
             return InteractionResult.PASS;
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (Totality.frozen(player.getUUID())) return InteractionResult.FAIL;
             if (!(player instanceof ServerPlayer p) || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
             if (level.getBlockState(hit.getBlockPos()).is(Blocks.CRAFTING_TABLE)) Ritual.TABLES.put(p.getUUID(), hit.getBlockPos());
             if (Powers.wantsRayler(p)) { Powers.rayler(p); return InteractionResult.SUCCESS; }
@@ -90,6 +94,7 @@ public class GoldGem implements ModInitializer {
             return InteractionResult.PASS;
         });
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (Totality.frozen(player.getUUID())) return InteractionResult.FAIL;
             if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND && Powers.wantsRayler(p)) {
                 Powers.rayler(p);
                 return InteractionResult.SUCCESS;
@@ -97,6 +102,7 @@ public class GoldGem implements ModInitializer {
             return InteractionResult.PASS;
         });
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (Totality.frozen(player.getUUID())) return InteractionResult.FAIL;
             if (!(player instanceof ServerPlayer p)) return InteractionResult.PASS;
             if (entity instanceof LivingEntity target && Powers.blitz(p, target)) return InteractionResult.SUCCESS;
             // the extended reach is only for powers, never for ordinary punches
@@ -104,6 +110,7 @@ public class GoldGem implements ModInitializer {
             return boosted ? InteractionResult.FAIL : InteractionResult.PASS;
         });
         AttackBlockCallback.EVENT.register((player, level, hand, pos, face) ->
+                Totality.frozen(player.getUUID()) ? InteractionResult.FAIL :
                 player instanceof ServerPlayer p && Gem.active(p) && p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > 7
                         ? InteractionResult.FAIL : InteractionResult.PASS);
 

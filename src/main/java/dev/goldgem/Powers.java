@@ -47,7 +47,7 @@ public final class Powers {
         ClientboundSetEntityMotionPacket packet = new ClientboundSetEntityMotionPacket(e);
         for (ServerPlayer viewer : l.players()) viewer.connection.send(packet);
     }
-    private static boolean ready(ServerPlayer p, long last, long cooldown, String name) {
+    static boolean ready(ServerPlayer p, long last, long cooldown, String name) {
         long left = last + cooldown - System.currentTimeMillis();
         if (left <= 0) return true;
         Fx.bar(p, name + " recharges in " + (left / 60000) + "m " + (left / 1000 % 60) + "s");
@@ -75,6 +75,8 @@ public final class Powers {
         boolean pressed = p.isShiftKeyDown() && !SNEAKING.contains(p.getUUID());
         if (p.isShiftKeyDown()) SNEAKING.add(p.getUUID()); else SNEAKING.remove(p.getUUID());
         if (active && pressed && p.getMainHandItem().is(Items.GOLDEN_CARROT)) ladder(p);
+        // Totality: raise an empty fist to the sky and sneak
+        if (pressed && Gem.shard(p) && p.getMainHandItem().isEmpty() && p.getXRot() < -60) Totality.cast(p);
 
         if (time % 10 == 0) compass(p, active);
         if (active) misfortune(p, time); else MISFORTUNE.remove(p.getUUID());
@@ -579,6 +581,7 @@ public final class Powers {
         Data.Holder data = Data.of(p.getUUID());
         data.raylerAt = data.blitzAt = data.ladderAt = 0;
         data.saves = 0;
+        data.totalityAt = 0;
         for (Data.Mark m : data.marks.values()) m.markedAt = -MARK_COOLDOWN;
         Data.save();
     }

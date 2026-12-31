@@ -15,6 +15,7 @@ public final class Data {
     public static final class Holder {
         int hearts, streak, saves;
         boolean flight; // flight was granted by the Gem
+        long totalityAt;
         boolean pendingShard, nameHidden;
         String nameTeam;
         String phaseMode; // game mode to return to while phased out of reality

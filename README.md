@@ -53,3 +53,7 @@ All art is inside `goldgem-pack.zip`; Gradle copies it into the jar. Replace the
 Server line to refresh players' cached pack:
 
     resource-pack-sha1=c36d63022924b2d07e540b4635aa5d096304e2c8
+
+## 1.7.0: Totality (Shard of Light only)
+Empty main hand, look up at the sky and sneak. Players and mobs within 20 blocks are frozen for 5 seconds
+and cannot move, attack or use items. No damage. 5 minute cooldown.
