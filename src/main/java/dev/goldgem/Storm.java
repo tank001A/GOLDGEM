@@ -36,7 +36,7 @@ public final class Storm {
         for (int i = 0; i < 46; i++) {
             Vector3f d = v(r.nextGaussian(), Math.abs(r.nextGaussian()), r.nextGaussian()).normalize();
             Vector3f from = new Vector3f(d).mul(9 + r.nextFloat() * 7);
-            motes.line(from, new Vector3f(from).mul(0.72f), 0.07, v(-d.z, 0, d.x + 0.001), r.i % 3 == 0 ? BLACK : i % 3 == 1 ? GOLD : SILVER, 255);
+            motes.line(from, new Vector3f(from).mul(0.72f), 0.07, v(-d.z, 0, d.x + 0.001), i % 3 == 0 ? BLACK : i % 3 == 1 ? GOLD : SILVER, 255);
         }
 
         int segments = 15;
