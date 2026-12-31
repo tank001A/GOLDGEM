@@ -452,6 +452,8 @@ public final class Powers {
             if (Gem.shard(p)) {
                 Shards.heavenfall(level, t);
                 Motifs.execution(p, level, t);
+                Gild.dome(p, level, t, 9, 14, 3, 38);
+                Gild.scrolls(p, level, t, 7, 6, 2.4, 40);
             }
             judgement(level, c);
             p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100, 0, false, false));
@@ -511,6 +513,8 @@ public final class Powers {
         Vec3 base = target.position();
         if (Gem.shard(p)) Shards.cathedral(p, level, base);
         if (Gem.shard(p)) Motifs.nave(p, level, base);
+        if (Gem.shard(p)) Gild.dome(p, level, base, 12, 16, 4, 125);
+        if (Gem.shard(p)) Gild.scrolls(p, level, base, 9, 6, 3, 122);
         target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 120, 1));
         Vec3 thin = new Vec3(5, 0.01, 5), tall = new Vec3(5, 80, 5);
         String outer = Fx.block(level, base, "white_stained_glass", thin, Fx.spin(0, 0, 0), false, 130);

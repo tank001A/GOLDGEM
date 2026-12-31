@@ -1,11 +1,12 @@
 """Generates every Gold Gem texture, model and screen shader, then zips the resource pack."""
 import json, math, os, zipfile
 import numpy as np
+import molten
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 A = os.path.join(ROOT, 'build-pack/assets/goldgem')  # Gradle reads these from the zip
-TINT = {'gold': (255, 184, 28), 'white': (245, 245, 255), 'dark': (150, 100, 8), 'silver': (178, 190, 208), 'black': (6, 4, 8)}
+TINT = {'gold': (255, 188, 20), 'white': (255, 244, 188), 'dark': (226, 116, 0), 'silver': (255, 224, 112), 'black': (150, 64, 0)}
 rng = np.random.default_rng(7)
 
 def write(path, data):
@@ -72,7 +73,7 @@ def polar(c, r, a):
 
 def motifs():
     G, D, S, W, K = TINT['gold'], TINT['dark'], TINT['silver'], TINT['white'], TINT['black']
-    GREY = (105, 108, 118)
+    GREY = (214, 130, 10)
 
     # eclipse: a black sun inside a turning corona
     n, frames = 256, 12
@@ -162,6 +163,90 @@ def motifs():
     for name, fill, rim in (('shard_black', K, G), ('shard_silver', S, W), ('shard_dark', D, G)):
         save(name, paint(128, 128, [(poly([(64, 6), (92, 48), (78, 112), (52, 122), (34, 60)]), fill, rim, None),
                                     (segments([[(64, 6), (78, 112)], [(34, 60), (92, 48)]], 3), rim, None, None)]))
+
+def fill(mask, t=0.0, lip=True):
+    """Pour molten gold into a shape and give it a white-hot rim."""
+    h, w = mask.shape
+    n = max(h, w)
+    rgb = molten.frame(n, t)[:h, :w]
+    if lip:
+        eroded = np.array(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)), float) / 255
+        edge = np.clip(mask - eroded, 0, 1)[..., None]
+        rgb = rgb * (1 - edge) + np.array((255, 250, 214), float) * edge
+    return molten.image(rgb, mask)
+
+def strip_of(name, frames, draw, quantize=True):
+    first = draw(0.0)
+    sheet = Image.new('RGBA', (first.width, first.height * frames))
+    for i in range(frames): sheet.paste(draw(i / frames), (0, first.height * i))
+    save(name, sheet.quantize(256, method=Image.FASTOCTREE).convert('RGBA') if quantize else sheet, True)
+
+def soft(mask_fn, w, h):
+    mask = Image.new('L', (w * 2, h * 2), 0)
+    mask_fn(ImageDraw.Draw(mask), 2)
+    return np.array(mask.resize((w, h), Image.LANCZOS), float) / 255
+
+def gild():
+    strip_of('molten', 20, lambda t: molten.image(molten.frame(256, t), np.ones((256, 256))))
+
+    y, x = (np.mgrid[0:256, 0:256] - 127.5) / 128
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    def eye(t):
+        lid = 0.74 * np.clip(1 - (x / 0.97) ** 2, 0, 1)          # almond outline
+        inside = np.clip((lid - np.abs(y)) * 40, 0, 1)
+        d = np.hypot(x, y * 1.3) + 0.03 * np.sin(3 * a + 6.283 * t)
+        f = np.sin(6.283 * (d * 2.6 - t) + 2 * a)                # two-armed spiral iris
+        v = 0.5 + 0.34 * np.tanh(f * 2.5) + 0.55 * np.exp(-((f - 0.2) / 0.14) ** 2) - 0.3 * np.exp(-((f + 0.2) / 0.16) ** 2)
+        flow = np.sin(6.283 * ((np.abs(y) / np.maximum(lid, 0.05)) * 1.6 + x * 0.8 - t))
+        v = np.where(d < 0.6, v, 0.55 + 0.3 * np.tanh(flow * 2.5)) # molten "white" of the eye
+        v = v + 0.6 * np.exp(-((d - 0.6) / 0.03) ** 2) + 0.6 * np.exp(-((lid - np.abs(y)) / 0.05) ** 2)
+        v = np.where(np.hypot(x * 3.2, y * 1.5) < 0.3, 1.0, v)   # white-hot slit pupil
+        return molten.image(molten.colour(np.clip(v, 0, 1)), inside)
+    strip_of('molten_eye', 16, eye)
+    strip_of('eclipse', 16, eye)
+
+    # ribbons: a thick liquid stroke that swells and pinches as it flows
+    gy, gx = (np.mgrid[0:128, 0:128] + 0.5) / 128
+    for key, lift in (('gold', 0.0), ('white', 0.25), ('dark', -0.2), ('silver', 0.12), ('black', -0.3)):
+        def ribbon(t):
+            d = np.abs(gy - 0.5 - 0.06 * np.sin(6.283 * (gx - t)))
+            half = (0.25 + 0.05 * np.sin(6.283 * (2 * gx - t))) * np.clip(np.sin(math.pi * gx), 0, 1) ** 0.22
+            body = np.clip((half - d) * 60, 0, 1)
+            glow = np.exp(-(np.clip(d - half, 0, 1) / 0.09) ** 2) * 0.6 * (half > 0.02)
+            flow = np.sin(6.283 * (d * 9 + 0.6 * np.sin(6.283 * (gx - t)) + t))
+            v = 0.55 + lift + 0.25 * np.tanh(flow * 2.5) + 0.5 * np.exp(-((half - d) / 0.035) ** 2)
+            rgb = molten.colour(np.clip(v, 0, 1))
+            rgb = np.where(body[..., None] > 0.5, rgb, np.array((255, 160, 10), float))  # warm halo, no banding
+            return molten.image(rgb, np.maximum(body, glow))
+        strip_of(f'ribbon_{key}', 16, ribbon, quantize=False)
+        def veil(t):
+            v = molten.frame(128, (t + lift) % 1)
+            return molten.image(v, np.full((128, 128), 0.9) * np.clip(np.sin(math.pi * gy) * 4, 0, 1))
+        strip_of(f'veil_{key}', 12, veil)
+
+    drop = [(64, 4), (78, 44), (100, 78), (102, 98), (88, 116), (64, 124), (40, 116), (26, 98), (28, 78), (50, 44)]
+    for name, shift in (('shard', 0.0), ('shard_black', 0.3), ('shard_silver', 0.55), ('shard_dark', 0.8)):
+        save(name, fill(soft(poly(drop), 128, 128), shift))
+    pillar = [(64, 4), (88, 90), (112, 210), (108, 330), (88, 378), (40, 378), (20, 330), (16, 210), (40, 90)]
+    save('monolith', fill(soft(poly(pillar), 128, 384), 0.4))
+    # smooth curled blades for feathers: no barbs
+    quill = [(30, 4), (46, 40), (56, 110), (52, 190), (36, 252), (22, 200), (10, 120), (14, 46)]
+    for name, shift in (('feather_black', 0.2), ('feather_gold', 0.5), ('feather_silver', 0.75)):
+        save(name, fill(soft(poly(quill), 64, 256), shift))
+
+    def swirl_ring(turns, waves):
+        def draw(d, s):
+            for i in range(turns):
+                base = i * 2 * math.pi / turns
+                pts = [polar(128, 104 - 62 * (k / 40) + waves * math.sin(k / 3), base + k / 40 * 3.4) for k in range(41)]
+                for k in range(40):
+                    w = int((17 * (1 - k / 44)) * s)
+                    d.line([(pts[k][0] * s, pts[k][1] * s), (pts[k + 1][0] * s, pts[k + 1][1] * s)], fill=255, width=w)
+                    d.ellipse([pts[k + 1][0] * s - w / 2, pts[k + 1][1] * s - w / 2, pts[k + 1][0] * s + w / 2, pts[k + 1][1] * s + w / 2], fill=255)
+            d.ellipse([10 * s, 10 * s, 246 * s, 246 * s], outline=255, width=12 * s)
+        return draw
+    save('gear', fill(soft(swirl_ring(5, 0), 256, 256), 0.15))
+    save('thorns', fill(soft(swirl_ring(9, 4), 256, 256), 0.65))
 
 def strips():
     n, frames = 64, 16
@@ -359,19 +444,20 @@ void main() {
     float edge = smoothstep(0.15, 0.95, dist);
     float grey = dot(col, vec3(0.3, 0.6, 0.1));
     col = mix(col, vec3(grey) * vec3(1.1, 0.95, 0.7), Dim * 0.6);
-    col *= 1.0 - Dim * edge * 0.85;
+    col = mix(col, vec3(0.75, 0.38, 0.0), Dim * edge * 0.7);
 
     // drain the world to silver and ink while gold keeps its colour
     float gold = smoothstep(0.08, 0.3, col.r - col.b);
     float lum = dot(col, vec3(0.3, 0.6, 0.1));
-    vec3 silver = vec3(smoothstep(0.04, 0.85, lum)) * vec3(0.92, 0.95, 1.05);
+    float g = smoothstep(0.04, 0.85, lum);
+    vec3 silver = mix(mix(vec3(0.22, 0.08, 0.0), vec3(0.95, 0.55, 0.05), g), vec3(1.0, 0.95, 0.7), g * g);
     col = mix(col, silver, Mono * (1.0 - gold));
 
     // impact frame: hard black and white with gold speed lines
     float angle = atan(p.y, p.x);
     float streak = step(0.86, fract(sin(floor(angle * 45.0) * 91.7) * 437.5)) * smoothstep(0.22, 0.6, dist);
-    vec3 frame = mix(vec3(0.02), vec3(0.95), step(0.42, lum));
-    frame = mix(frame, vec3(1.0, 0.76, 0.2), streak);
+    vec3 frame = mix(vec3(0.55, 0.24, 0.0), vec3(1.0, 0.96, 0.78), step(0.42, lum));
+    frame = mix(frame, vec3(1.0, 0.8, 0.15), streak);
     col = mix(col, frame, Impact);
 
     col += vec3(1.0, 0.8, 0.35) * wave * 0.35;
@@ -414,13 +500,14 @@ save('card', painted(128, 192, card, glow=(2, 8)))
 save('shard', painted(128, 128, shard, glow=(3, 9)))
 sun()
 motifs()
+gild()   # the molten material replaces the hard-edged art
 
 os.makedirs(f'{A}/shaders/post', exist_ok=True)
 open(f'{A}/shaders/post/gem.fsh', 'w').write(SHADER)
 open(f'{A}/shaders/post/copy.fsh', 'w').write(COPY)
 effect('charge', 0.8, 0, 0, 0, 0.75, mono=0.9)
 effect('aura', 1.2, 0, 0, 0, 0.3, mono=0.6)
-effect('impact', 0.6, 0, 0, 0, 0, impact=0.92)
+effect('impact', 0.8, 0, 0, 0, 0, impact=0.85)
 effect('flash', 1.6, 0.05, 1.0, 0.55, 0)
 effect('wave1', 1.5, 0.22, 1.0, 0.25, 0, mono=0.9)
 effect('wave2', 1.3, 0.45, 0.8, 0.1, 0, mono=0.7)

@@ -65,7 +65,7 @@ public final class Storm {
 
         Model sun = new Model().picture("eclipse", 10, 10, false);
         Model heart = new Model().picture("mandala", 14, 14, false);
-        Model floor = new Model().picture("crack", 14, 14, true);
+        Model floor = new Model().picture("molten_eye", 14, 14, true);
         Model slabs = new Model(), far = new Model();
         for (int i = 0; i < 46; i++) {
             boolean distant = i >= 30;
@@ -103,6 +103,9 @@ public final class Storm {
                 Shards.flare(level, origin.add(0, 1.4, 0), yaw(yaw).transform(new org.joml.Vector3f(0, 0, 1)), 3);
                 floor.spawn(level, origin.add(0, 0.12, 0), yaw(0), one(0.05));
                 Fx.sound(level, origin, "block.glass.break", 6, 0.5f);
+                Gild.dome(caster, level, origin, 15 * scale, 18, 4, Math.max(40, life - 45));
+                Gild.scrolls(caster, level, origin, 11 * scale, 8, 3 * scale, Math.max(40, life - 45));
+                Gild.eyes(caster, level, origin, 13 * scale, 6, 3 * scale, Math.max(40, life - 45));
                 Fx.sound(level, origin, "entity.warden.sonic_boom", 5, 0.6f);
                 Fx.light(level, origin.add(0, 2, 0), 60);
             }
@@ -117,7 +120,6 @@ public final class Storm {
                     Fx.p(level, net.minecraft.core.particles.ParticleTypes.END_ROD, at, 14, 0.2, 0.25);
                 }
                 Fx.sound(level, origin, "entity.generic.explode", 5, 0.5f);
-                if (caster != null) Motifs.orrery(caster, level, origin, Math.max(30, life - 40));
                 sun.spawn(level, sunAt, facing, one(0.05));
                 heart.spawn(level, sunAt.add(behind.x * 0.04, 0, behind.z * 0.04), facing, one(0.05));
                 slabs.spawn(level, origin, yaw(0), one(scale));

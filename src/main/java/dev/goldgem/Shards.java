@@ -28,7 +28,7 @@ public final class Shards {
     public static final class Regalia {
         private final Model left = wing(-1), right = wing(1), halo = new Model(), gear = new Model(), wreck = new Model(), floor = new Model();
         private Regalia(ServerLevel l, Vec3 at) {
-            halo.picture("eclipse", 1.6, 1.6, false);
+            halo.picture("molten_eye", 1.5, 1.2, false);
             gear.picture("gear", 2.3, 2.3, false);
             floor.picture("thorns", 2.6, 2.6, true);
             Random r = new Random();
@@ -43,17 +43,27 @@ public final class Shards {
         private List<Model> parts() { return List.of(left, right, halo, gear, wreck, floor); }
         private static Model wing(int s) {
             Model m = new Model();
-            rank(m, s, "feather_black", 7, 80, 17, 4.8, -0.38);
-            rank(m, s, "feather_gold", 5, 62, 19, 3.3, -0.27);
-            rank(m, s, "feather_silver", 5, 45, 18, 1.9, -0.16);
+            stroke(m, s, 3.6, 2.7, 1.15, 0.34);
+            stroke(m, s, 4.4, 0.7, 0.95, 0.28);
+            stroke(m, s, 3.0, -0.9, 0.65, 0.22);
             return m;
         }
-        private static void rank(Model m, int s, String feather, int count, double top, double step, double length, double depth) {
-            for (int i = 0; i < count; i++) {
-                double a = Math.toRadians(top - i * step), len = length * (1 - i * 0.055);
-                Vector3f dir = v(s * Math.cos(a), Math.sin(a), 0);
-                Vector3f centre = new Vector3f(dir).mul((float) (len / 2 + 0.15)).add(0, -i * 0.04f, (float) (depth + i * 0.006));
-                m.sprite(feather, centre, v(-dir.y * len * 0.13, dir.x * len * 0.13, 0), new Vector3f(dir).mul((float) len / 2));
+        /** Sweeps out from the shoulder and rolls up into a spiral. */
+        private static void stroke(Model m, int s, double reach, double height, double roll, double width) {
+            Vector3f mid = v(s * reach * 0.3, height * 1.15, -0.4), end = v(s * reach, height, -0.9);
+            Vector3f last = v(0, 0, 0);
+            for (int i = 1; i <= 7; i++) {
+                float k = i / 7f, u = 1 - k;
+                Vector3f next = new Vector3f(mid).mul(2 * u * k).add(new Vector3f(end).mul(k * k));
+                m.line(last, next, width * (1 - k * 0.3), out(), GOLD, 255);
+                last = next;
+            }
+            Vector3f centre = new Vector3f(end).add(0, (float) -roll, 0);
+            for (int i = 1; i <= 9; i++) {
+                double k = i / 9.0, angle = Math.PI / 2 - k * Math.PI * 2.3, r = roll * (1 - k * 0.75);
+                Vector3f next = v(s * Math.cos(angle) * r, Math.sin(angle) * r, 0).add(centre);
+                m.line(last, next, width * (0.7 - k * 0.45), out(), GOLD, 255);
+                last = next;
             }
         }
         void update(ServerPlayer p, int time) {
@@ -434,6 +444,11 @@ public final class Shards {
                 Fx.sound(level, c, "entity.warden.sonic_boom", 8, 0.5f);
                 Fx.sound(level, c, "item.trident.thunder", 8, 0.5f);
                 Fx.light(level, c.add(0, 1, 0), 110);
+            }
+            if (age == 92) {
+                Gild.dome(null, level, c, 24, 22, 4, 106);
+                Gild.scrolls(null, level, c, 17, 10, 5, 104);
+                Gild.eyes(null, level, c, 22, 8, 5, 104);
             }
             if (age == 92) for (Model m : beam) m.pose(Vec3.ZERO, none(), one(1), 1, 8);
             if (age == 94) zenith.pose(Vec3.ZERO, yaw(2), one(1), 1, 60);

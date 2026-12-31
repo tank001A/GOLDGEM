@@ -57,3 +57,8 @@ Server line to refresh players' cached pack:
 ## 1.7.0: Totality (Shard of Light only)
 Empty main hand, look up at the sky and sneak. Players and mobs within 20 blocks are frozen for 5 seconds
 and cannot move, attack or use items. No damage. 5 minute cooldown.
+
+## 1.8.0: molten gold
+Seamless animated molten-gold domes, scrolls and eyes; curled wings. New pack, so update the server line:
+
+    resource-pack-sha1=7a9146c3077cbcea11fedff7b2163dd7b7947356

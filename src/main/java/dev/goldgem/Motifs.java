@@ -68,7 +68,8 @@ public final class Motifs {
         ServerLevel l = victim.level();
         double a = facing(p.position().subtract(victim.position()));
         Vec3 behind = victim.position().add(-Math.sin(a) * 1.5, 12, -Math.cos(a) * 1.5);
-        hold(p, art("eclipse", 13, 13, false), l, behind, yaw(a), false, 1, 90, 0.5, STILL);
+        hold(p, art("molten_eye", 14, 10, false), l, behind, yaw(a), false, 1, 90, 0.5, STILL);
+        Gild.scrolls(p, l, victim.position(), 8, 6, 2.5, 86);
         hold(p, art("thorns", 1.2, 1.2, true), l, victim.position().add(0, 2.5, 0), yaw(0), true, 1, 90, 2.5, STILL);
         hold(p, art("thorns", 6, 6, true), l, victim.position().add(0, 0.2, 0), yaw(0), true, 1, 90, -0.8, STILL);
     }
@@ -81,7 +82,9 @@ public final class Motifs {
             double a = i * Math.PI / 2 + 0.8;
             hold(p, art("gear", 3.5, 3.5, true), l, c.add(Math.sin(a) * 13, 0.3, Math.cos(a) * 13), yaw(0), true, 1, 84, -3.5, STILL);
         }
-        hold(p, art("eclipse", 8, 8, true), l, c.add(0, 13, 0), yaw(0), true, 1, 84, -0.6, STILL);
+        hold(p, art("molten", 14, 14, true), l, c.add(0, 0.12, 0), yaw(0), true, 1, 84, 0.3, STILL);
+        hold(p, art("molten_eye", 9, 9, true), l, c.add(0, 13, 0), yaw(0), true, 1, 84, -0.6, STILL);
+        Gild.scrolls(p, l, c, 14, 8, 3, 82);
     }
 
     static void echo(ServerPlayer p, ServerLevel l, Vec3 from) {
@@ -105,7 +108,7 @@ public final class Motifs {
     }
 
     static void nave(ServerPlayer p, ServerLevel l, Vec3 base) {
-        Model shroud = new Model().tube(8, 45, 10, BLACK, 200).tube(6, 45, 8, SILVER, 120);
+        Model shroud = new Model().tube(5, 45, 8, GOLD, 255);
         hold(p, shroud, l, base, yaw(0), true, 1, 132, 0.5, STILL);
         for (int i = 0; i < 4; i++) {
             double r = 5 + i * 2.5;

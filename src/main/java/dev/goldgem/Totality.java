@@ -59,7 +59,9 @@ public final class Totality {
                     0.12, v(0, 0, 1), SILVER, 255);
             Motifs.hold(p, chain, level, at, yaw(0), true, 1, DURATION, 0, Vec3.ZERO);
         });
-        Fx.around(level, centre, 48, "charge", DURATION);
+        Gild.dome(p, level, centre, RADIUS + 1.5, 22, 4, DURATION + 8);
+        Gild.eyes(p, level, centre, RADIUS, 7, 4, DURATION);
+        Fx.around(level, centre, 48, "aura", DURATION);
         Fx.sound(level, centre, "block.bell.use", 6, 0.5f);
         Fx.sound(level, centre, "block.end_portal.spawn", 5, 0.5f);
         Fx.light(level, centre.add(0, 3, 0), DURATION);
