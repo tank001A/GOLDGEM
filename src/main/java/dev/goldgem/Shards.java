@@ -24,68 +24,63 @@ public final class Shards {
         return m.life(life + 3);
     }
 
-    // ================= REGALIA: eclipse halo, three ranks of feathers, orbiting wreckage =================
+    // ================= REGALIA: the manifestation in miniature =================
     public static final class Regalia {
-        private final Model left = wing(-1), right = wing(1), halo = new Model(), gear = new Model(), wreck = new Model(), floor = new Model();
+        private static final String[] BACK = { "ring_outer", "ring_lotus", "core" };
+        private static final double[] SIZE = { 1.75, 1.35, 0.5 }, SPIN = { -0.25, 0.4, 1.3 };
+        private static final double[][] LIMBS = { { 28, 1.7 }, { -14, 1.35 } };
+        private final List<Model> back = new ArrayList<>(), limbs = new ArrayList<>(), wisps = new ArrayList<>();
+        private final Model floor = new Model().picture("ring_lotus", 2.1, 2.1, true);
+        private final ServerLevel level;
         private Regalia(ServerLevel l, Vec3 at) {
-            halo.picture("molten_eye", 1.5, 1.2, false);
-            gear.picture("gear", 2.3, 2.3, false);
-            floor.picture("thorns", 2.6, 2.6, true);
-            Random r = new Random();
-            String[] kinds = { "shard_black", "shard", "shard_silver", "shard_black", "shard_dark" };
-            for (int i = 0; i < 24; i++) {
-                double a = r.nextDouble() * Math.PI * 2, d = 2.5 + r.nextDouble() * 5, size = 0.12 + r.nextDouble() * 0.4;
-                wreck.sprite(kinds[i % 5], v(Math.cos(a) * d, r.nextDouble() * 4 - 0.5, Math.sin(a) * d),
-                        v(size, size * r.nextGaussian() * 0.5, 0), v(0, size * 1.5, size * r.nextGaussian() * 0.5));
+            level = l;
+            for (int i = 0; i < 3; i++) back.add(new Model().picture(BACK[i], SIZE[i], SIZE[i], false));
+            for (double[] limb : LIMBS) {
+                for (int s = -1; s <= 1; s += 2) limbs.add(new Model().picture(s > 0 ? "bough_r" : "bough_l", limb[1], limb[1], false));
             }
+            for (int i = 0; i < 3; i++) wisps.add(new Model().picture("cloud_veil", 0.45, 0.45, false));
             for (Model m : parts()) m.spawn(l, at, none(), one(0.05));
         }
-        private List<Model> parts() { return List.of(left, right, halo, gear, wreck, floor); }
-        private static Model wing(int s) {
-            Model m = new Model();
-            stroke(m, s, 3.6, 2.7, 1.15, 0.34);
-            stroke(m, s, 4.4, 0.7, 0.95, 0.28);
-            stroke(m, s, 3.0, -0.9, 0.65, 0.22);
-            return m;
+        private List<Model> parts() {
+            List<Model> all = new ArrayList<>(back);
+            all.addAll(limbs);
+            all.addAll(wisps);
+            all.add(floor);
+            return all;
         }
-        /** Sweeps out from the shoulder and rolls up into a spiral. */
-        private static void stroke(Model m, int s, double reach, double height, double roll, double width) {
-            Vector3f mid = v(s * reach * 0.3, height * 1.15, -0.4), end = v(s * reach, height, -0.9);
-            Vector3f last = v(0, 0, 0);
-            for (int i = 1; i <= 7; i++) {
-                float k = i / 7f, u = 1 - k;
-                Vector3f next = new Vector3f(mid).mul(2 * u * k).add(new Vector3f(end).mul(k * k));
-                m.line(last, next, width * (1 - k * 0.3), out(), GOLD, 255);
-                last = next;
-            }
-            Vector3f centre = new Vector3f(end).add(0, (float) -roll, 0);
-            for (int i = 1; i <= 9; i++) {
-                double k = i / 9.0, angle = Math.PI / 2 - k * Math.PI * 2.3, r = roll * (1 - k * 0.75);
-                Vector3f next = v(s * Math.cos(angle) * r, Math.sin(angle) * r, 0).add(centre);
-                m.line(last, next, width * (0.7 - k * 0.45), out(), GOLD, 255);
-                last = next;
-            }
+        private static void set(Model m, Quaternionf body, Vector3f local, double roll, double size) {
+            Vector3f at = body.transform(local);
+            m.pose(new Vec3(at.x, at.y, at.z), new Quaternionf(body).rotateZ((float) roll), one(size), 1, 6);
         }
         void update(ServerPlayer p, int time) {
             if (time % 3 != 0) return;
             Vec3 at = p.position();
             for (Model m : parts()) m.move(at);
             if (time % 6 != 0) return;
+            double seconds = time / 20.0;
             Quaternionf body = yaw(-Math.toRadians(p.getYRot()));
             boolean flying = p.getAbilities().flying;
-            double flap = Math.sin(time * (flying ? 0.16 : 0.07)) * (flying ? 0.45 : 0.18);
-            for (int s = -1; s <= 1; s += 2) {
-                Vector3f root = body.transform(v(s * 0.25, 1.35, -0.2));
-                (s < 0 ? left : right).pose(new Vec3(root.x, root.y, root.z), new Quaternionf(body).rotateY((float) (s * flap)),
-                        one(flying ? 1.35 : 1), 1, 6);
+            double grow = flying ? 1.35 : 1, flap = Math.sin(seconds * (flying ? 3 : 1.4)) * (flying ? 0.2 : 0.06);
+            for (int i = 0; i < 3; i++) set(back.get(i), body, v(0, 1.75, -0.95 + i * 0.08), seconds * SPIN[i], grow);
+            int index = 0;
+            for (double[] limb : LIMBS) {
+                for (int s = -1; s <= 1; s += 2) { // same rooting rule as the great manifestation
+                    double angle = Math.toRadians(s > 0 ? limb[0] : 180 - limb[0]) + flap * s;
+                    double roll = angle - Math.toRadians(s > 0 ? 45 : 135), half = limb[1] * grow;
+                    double rx = -0.867 * half * s, ry = -0.867 * half;
+                    double x = Math.cos(angle) * 0.9 - (rx * Math.cos(roll) - ry * Math.sin(roll));
+                    double y = 1.75 + Math.sin(angle) * 0.9 - (rx * Math.sin(roll) + ry * Math.cos(roll));
+                    set(limbs.get(index++), body, v(x, y, -0.7), roll, grow);
+                }
             }
-            Vector3f head = body.transform(v(0, 2.3, -0.7));
-            halo.pose(new Vec3(head.x, head.y, head.z), new Quaternionf(body).rotateZ(time * 0.015f), one(1), 1, 6);
-            gear.pose(new Vec3(head.x, head.y, head.z - 0.01), new Quaternionf(body).rotateZ(-time * 0.025f), one(1), 1, 6);
-            wreck.pose(new Vec3(0, Math.sin(time * 0.04) * 0.3, 0), yaw(time * 0.012), one(1), 1, 6);
-            floor.pose(new Vec3(0, 0.08, 0), yaw(-time * 0.02), one(1), 1, 6);
+            for (int i = 0; i < 3; i++) {
+                double a = seconds * 0.9 + i * 2.09;
+                Vector3f where = v(Math.sin(a) * 1.5, 0.3 + i * 0.25, Math.cos(a) * 1.5);
+                wisps.get(i).pose(new Vec3(where.x, where.y, where.z), yaw(a), one(1), 1, 6);
+            }
+            floor.pose(new Vec3(0, 0.07, 0), yaw(-seconds * 0.4), one(1), 1, 6);
         }
-        boolean lost(ServerPlayer p) { return left.level != p.level(); }
+        boolean lost(ServerPlayer p) { return level != p.level(); }
         void kill() { parts().forEach(Model::kill); }
     }
     static Regalia regalia(ServerPlayer p) { return new Regalia(p.level(), p.position()); }
@@ -413,7 +408,6 @@ public final class Shards {
         ServerLevel level = p.level();
         ASCENDING.add(p.getUUID());
         Fx.quiet = true;
-        Motifs.rite(level, c);
         Model seal = new Model().picture("seal", 12, 12, true);
         Model zenith = new Model().picture("eclipse", 30, 30, true);
         Fx.around(level, c, 64, "charge", 88);
@@ -445,11 +439,7 @@ public final class Shards {
                 Fx.sound(level, c, "item.trident.thunder", 8, 0.5f);
                 Fx.light(level, c.add(0, 1, 0), 110);
             }
-            if (age == 92) {
-                Gild.dome(null, level, c, 24, 22, 4, 106);
-                Gild.scrolls(null, level, c, 17, 10, 5, 104);
-                Gild.eyes(null, level, c, 22, 8, 5, 104);
-            }
+            if (age == 92) Storm.unleash(p.getUUID(), level, c, 1.5, 104);
             if (age == 92) for (Model m : beam) m.pose(Vec3.ZERO, none(), one(1), 1, 8);
             if (age == 94) zenith.pose(Vec3.ZERO, yaw(2), one(1), 1, 60);
             if (age > 100 && age < 190 && age % 8 == 0) {

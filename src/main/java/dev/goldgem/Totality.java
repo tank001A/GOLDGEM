@@ -47,11 +47,6 @@ public final class Totality {
                 1, DURATION + 10, 0, Vec3.ZERO);
         Motifs.hold(p, new Model().picture("gear", 19, 19, true), level, centre.add(0, 23.6, 0), yaw(0.2), true,
                 1, DURATION + 10, 0, Vec3.ZERO);
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI / 6;
-            Motifs.hold(p, new Model().picture("monolith", 1.6, 5, false), level,
-                    centre.add(Math.sin(a) * RADIUS, -5, Math.cos(a) * RADIUS), yaw(a), false, 1, DURATION + 8, 0, new Vec3(0, 10, 0));
-        }
         held.forEach((e, at) -> { // each captive is crowned in thorns and chained to the sky
             Motifs.hold(p, new Model().picture("thorns", 1.2, 1.2, true), level, at.add(0, e.getBbHeight() + 0.3, 0), yaw(0),
                     true, 1, DURATION, 0, Vec3.ZERO);
@@ -59,8 +54,6 @@ public final class Totality {
                     0.12, v(0, 0, 1), SILVER, 255);
             Motifs.hold(p, chain, level, at, yaw(0), true, 1, DURATION, 0, Vec3.ZERO);
         });
-        Gild.dome(p, level, centre, RADIUS + 1.5, 22, 4, DURATION + 8);
-        Gild.eyes(p, level, centre, RADIUS, 7, 4, DURATION);
         Fx.around(level, centre, 48, "aura", DURATION);
         Fx.sound(level, centre, "block.bell.use", 6, 0.5f);
         Fx.sound(level, centre, "block.end_portal.spawn", 5, 0.5f);

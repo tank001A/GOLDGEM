@@ -275,7 +275,6 @@ public final class Passives {
         if (Gem.isShard(p.getOffhandItem())) {
             Shards.reliquary(p.level(), p.position().add(0, 1, 0));
             Motifs.coffin(p, p.level(), p.position());
-            Gild.dome(null, p.level(), p.position(), 3.5, 10, 3, 44);
         }
         Aura worn = AURAS.get(p.getUUID());
         if (worn != null) shed(worn);

@@ -62,3 +62,13 @@ and cannot move, attack or use items. No damage. 5 minute cooldown.
 Seamless animated molten-gold domes, scrolls and eyes; curled wings. New pack, so update the server line:
 
     resource-pack-sha1=7a9146c3077cbcea11fedff7b2163dd7b7947356
+
+## 1.8.1: clearer view
+Sheer domes above head height and gentler screen effects. Server line:
+
+    resource-pack-sha1=7f157ff645a7306099b8431cd9473727fedca0bc
+
+## 1.9.0: one manifestation
+A layered celestial construct replaces the domes, ribbons and scattered pieces. Art: `tools/celestial.py`. Server line:
+
+    resource-pack-sha1=d9e0ffa24019f1cfdf12f03f8fe349b91b9f4551

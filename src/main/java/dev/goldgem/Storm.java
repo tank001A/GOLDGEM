@@ -9,153 +9,129 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** The Unbinding: held breath, a crack, ribbons of liquid light, and a broken sun. */
+/**
+ * The celestial manifestation: one construct in depth. A dim far halo, a layered mechanism, boughs that
+ * grow out of it, a turning floor and a few wisps in front of the bearer.
+ */
 public final class Storm {
-    private record Event(List<Model> parts, boolean[] cancelled) {}
+    /** One painted layer and how it moves. roll is its resting angle, spin is radians per second. */
+    private static final class Layer {
+        final Model model;
+        final Vector3f at;
+        final boolean flat;
+        final double roll, spin, sway, orbit;
+        final int birth;
+        Layer(String name, double x, double y, double z, double half, double roll, double spin, double sway, int birth,
+              boolean flat, double orbit) {
+            model = new Model().picture(name, half, half, flat);
+            at = v(x, y, z);
+            this.roll = roll;
+            this.spin = spin;
+            this.sway = sway;
+            this.birth = birth;
+            this.flat = flat;
+            this.orbit = orbit;
+        }
+    }
+    private record Event(List<Layer> layers, boolean[] cancelled) {}
     private static final Map<UUID, Event> ACTIVE = new HashMap<>();
+    private static final double HUB = 6.5;
 
     static void cancel(UUID owner) {
         Event old = ACTIVE.remove(owner);
         if (old == null) return;
         old.cancelled[0] = true;
-        old.parts.forEach(Model::kill);
+        old.layers.forEach(l -> l.model.kill());
     }
 
-    private static Vector3f bezier(Vector3f a, Vector3f b, Vector3f c, float t) {
-        float u = 1 - t;
-        return new Vector3f(a).mul(u * u).add(new Vector3f(b).mul(2 * u * t)).add(new Vector3f(c).mul(t * t));
+    private static List<Layer> compose() {
+        List<Layer> out = new ArrayList<>();
+        // far: dim and huge
+        out.add(new Layer("ring_far", 0, 8, -11, 13.5, 0, 0.08, 0, 10, false, 0));
+        for (int i = 0; i < 10; i++) {
+            double a = i * Math.PI * 2 / 10 + 0.3;
+            out.add(new Layer("cloud_far", Math.cos(a) * 14, 8 + Math.sin(a) * 11, -11.4 - (i % 3) * 0.6, 3.6,
+                    a - Math.PI / 2, 0, 0.16, 12 + i % 4, false, 0));
+        }
+        // middle: four nested rings, each turning its own way
+        out.add(new Layer("core", 0, HUB, -6.3, 2.3, 0, 1.1, 0, 0, false, 0));
+        out.add(new Layer("ring_star", 0, HUB, -6.6, 6, 0, -0.45, 0, 2, false, 0));
+        out.add(new Layer("ring_lotus", 0, HUB, -6.9, 6.3, 0, 0.22, 0, 4, false, 0));
+        out.add(new Layer("ring_outer", 0, HUB, -7.2, 8, 0, -0.14, 0, 6, false, 0));
+        // boughs rooted inside the rings, curving forward as they get lower
+        double[][] limbs = { { 18, 6.2, 5.4, -6.8 }, { 52, 4.4, 6.4, -7.6 }, { -24, 4.6, 4.6, -5.4 }, { 78, 2.8, 7.2, -6.0 } };
+        for (int i = 0; i < limbs.length; i++) {
+            double theta = limbs[i][0], half = limbs[i][1], reach = limbs[i][2], z = limbs[i][3];
+            for (int side = -1; side <= 1; side += 2) {
+                double angle = Math.toRadians(side > 0 ? theta : 180 - theta);
+                double roll = angle - Math.toRadians(side > 0 ? 45 : 135);
+                double rootX = Math.cos(angle) * reach, rootY = HUB + Math.sin(angle) * reach;
+                double rx = -0.867 * half * side, ry = -0.867 * half;
+                out.add(new Layer(side > 0 ? "bough_r" : "bough_l", rootX - (rx * Math.cos(roll) - ry * Math.sin(roll)),
+                        rootY - (rx * Math.sin(roll) + ry * Math.cos(roll)), z + side * 0.02, half, roll, 0, 0.05 * side, 7 + i * 2,
+                        false, 0));
+            }
+        }
+        // floor mechanism: stacked at different heights and speeds, with medallions riding the rim
+        out.add(new Layer("ring_outer", 0, 0.08, 0, 9, 0, 0.18, 0, 4, true, 0));
+        out.add(new Layer("ring_lotus", 0, 0.22, 0, 6.6, 0, -0.3, 0, 5, true, 0));
+        out.add(new Layer("ring_star", 0, 0.36, 0, 5, 0, 0.55, 0, 6, true, 0));
+        out.add(new Layer("core", 0, 0.14, 0, 2.6, 0, -0.9, 0, 3, true, 0));
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6;
+            out.add(new Layer("core", Math.sin(a) * 10, 0.5 + (i % 3) * 0.45, Math.cos(a) * 10, 0.6, 0, 2, 0, 10 + i % 3, false, 0.22));
+        }
+        // foreground: a few sheer wisps crossing low in front of the bearer
+        for (int i = 0; i < 4; i++) {
+            double a = i * Math.PI / 2;
+            out.add(new Layer("cloud_veil", Math.sin(a) * 2.8, 0.35 + (i % 2) * 0.6, Math.cos(a) * 2.8, 0.9, 0, 0, 0.2,
+                    14, false, -0.5));
+        }
+        return out;
+    }
+
+    private static void place(Layer l, Quaternionf facing, double scale, double seconds, double size, double fade, int ticks) {
+        Vector3f local = new Vector3f(l.at);
+        if (l.orbit != 0) local.rotateY((float) (l.orbit * seconds));
+        Vector3f where = facing.transform(local.mul((float) scale));
+        float turn = (float) (l.spin * seconds + Math.sin(seconds * 2 + l.birth) * l.sway);
+        Quaternionf q = new Quaternionf(facing);
+        if (l.flat) q.rotateY(turn);
+        else q.rotateZ((float) l.roll + turn);
+        l.model.pose(new Vec3(where.x, where.y, where.z), q, one(size), fade, ticks);
     }
 
     static void unleash(UUID owner, ServerLevel level, Vec3 origin, double scale, int life) {
         cancel(owner);
-        Random r = new Random();
         ServerPlayer caster = Fx.server.getPlayerList().getPlayer(owner);
-        double yaw = caster == null ? 0 : -Math.toRadians(caster.getYRot());
-
-        Model motes = new Model();
-        for (int i = 0; i < 46; i++) {
-            Vector3f d = v(r.nextGaussian(), Math.abs(r.nextGaussian()), r.nextGaussian()).normalize();
-            Vector3f from = new Vector3f(d).mul(9 + r.nextFloat() * 7);
-            motes.line(from, new Vector3f(from).mul(0.72f), 0.07, v(-d.z, 0, d.x + 0.001), i % 3 == 0 ? BLACK : i % 3 == 1 ? GOLD : SILVER, 255);
-        }
-
-        int segments = 15;
-        List<Model> steps = new ArrayList<>();
-        for (int i = 0; i < segments; i++) steps.add(new Model());
-        List<Vec3> impacts = new ArrayList<>();
-        for (int k = 0; k < 11; k++) {
-            double a = k * Math.PI * 2 / 11 + r.nextGaussian() * 0.2, reach = 9 + r.nextDouble() * 19;
-            double twist = a + (r.nextBoolean() ? 1 : -1) * (0.5 + r.nextDouble() * 0.9);
-            Vector3f start = v(0, 1.4, 0);
-            Vector3f high = v(Math.cos(twist) * reach * 0.45, 13 + r.nextDouble() * 22, Math.sin(twist) * reach * 0.45);
-            Vector3f end = v(Math.cos(a) * reach, 0.1, Math.sin(a) * reach);
-            impacts.add(origin.add(end.x * scale, end.y * scale, end.z * scale));
-            Vector3f last = start;
-            for (int i = 0; i < segments; i++) {
-                float t = (i + 1f) / segments;
-                Vector3f next = bezier(start, high, end, t).add(v(r.nextGaussian() * 0.25, r.nextGaussian() * 0.25, r.nextGaussian() * 0.25));
-                Vector3f flat = v(-(next.z - last.z), 0, next.x - last.x + 0.001).normalize();
-                Vector3f upright = new Vector3f(next).sub(last).cross(flat);
-                double width = 0.75 - 0.6 * t;
-                steps.get(i).line(last, next, width, flat, new int[] { GOLD, BLACK, SILVER, WHITE, DARK }[k % 5], 255)
-                        .line(last, next, width, upright, new int[] { DARK, GOLD, BLACK, GOLD, BLACK }[k % 5], 255); // crossed, so it has volume
-                last = next;
-            }
-        }
-
-        Model sun = new Model().picture("eclipse", 10, 10, false);
-        Model heart = new Model().picture("mandala", 14, 14, false);
-        Model floor = new Model().picture("molten_eye", 14, 14, true);
-        Model slabs = new Model(), far = new Model();
-        for (int i = 0; i < 46; i++) {
-            boolean distant = i >= 30;
-            double a = r.nextDouble() * Math.PI * 2, d = distant ? 20 + r.nextDouble() * 20 : 4 + r.nextDouble() * 12;
-            double size = distant ? 1.2 + r.nextDouble() * 2 : 0.15 + r.nextDouble() * 0.7;
-            Vector3f at = v(Math.cos(a) * d, 0.5 + r.nextDouble() * d * 0.7, Math.sin(a) * d);
-            Vector3f x = v(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).normalize().mul((float) size);
-            Vector3f y = v(r.nextGaussian(), r.nextGaussian(), r.nextGaussian()).cross(x).normalize().mul((float) (size * 1.4));
-            if (distant) far.sprite("monolith", v(at.x, at.y, at.z), v(size, 0, 0).rotateY((float) -a + 1.57f), v(0, size * 3, 0));
-            else slabs.sprite(new String[] { "shard", "shard_black", "shard_silver", "shard_black" }[i % 4], at, x, y);
-        }
-
-        List<Model> all = new ArrayList<>(steps);
-        all.addAll(List.of(motes, sun, heart, floor, slabs, far));
+        Quaternionf facing = yaw(caster == null ? 0 : -Math.toRadians(caster.getYRot()));
+        List<Layer> layers = compose();
         boolean[] cancelled = { false };
-        ACTIVE.put(owner, new Event(all, cancelled));
-
-        Quaternionf facing = yaw(yaw).rotateZ(0.35f);
-        Vector3f behind = yaw(yaw).transform(v(0, 10, -9));
-        Vec3 sunAt = origin.add(behind.x * scale, behind.y * scale, behind.z * scale);
-
+        ACTIVE.put(owner, new Event(layers, cancelled));
+        Vector3f h = facing.transform(v(0, HUB, -6.6).mul((float) scale));
+        Vec3 hub = origin.add(h.x, h.y, h.z);
+        Fx.sound(level, origin, "block.beacon.activate", 4, 0.5f);
+        Fx.sound(level, origin, "block.end_portal.spawn", 4, 1.5f);
+        Fx.shock(level, origin, 64);
         Fx.task(age -> {
             if (cancelled[0]) return false;
-            if (age == 0) { // the held breath
-                motes.spawn(level, origin.add(0, 1.4, 0), yaw(0), one(scale));
-                Fx.around(level, origin, 48, "charge", 24);
-                Fx.sound(level, origin, "block.beacon.deactivate", 4, 0.5f);
-                Fx.sound(level, origin, "entity.warden.heartbeat", 5, 0.5f);
-            }
-            if (age == 3) motes.pose(Vec3.ZERO, yaw(1.6), one(0.04), 1, 18);
-            if (age == 14) Fx.sound(level, origin, "entity.warden.heartbeat", 5, 0.8f);
-            if (age == 22) { // the crack
-                motes.kill();
-                Fx.shock(level, origin, 64);
-                Shards.flare(level, origin.add(0, 1.4, 0), yaw(yaw).transform(new org.joml.Vector3f(0, 0, 1)), 3);
-                floor.spawn(level, origin.add(0, 0.12, 0), yaw(0), one(0.05));
-                Fx.sound(level, origin, "block.glass.break", 6, 0.5f);
-                Gild.dome(caster, level, origin, 15 * scale, 18, 4, Math.max(40, life - 45));
-                Gild.scrolls(caster, level, origin, 11 * scale, 8, 3 * scale, Math.max(40, life - 45));
-                Gild.eyes(caster, level, origin, 13 * scale, 6, 3 * scale, Math.max(40, life - 45));
-                Fx.sound(level, origin, "entity.warden.sonic_boom", 5, 0.6f);
-                Fx.light(level, origin.add(0, 2, 0), 60);
-            }
-            if (age == 25) floor.pose(Vec3.ZERO, yaw(2), one(scale), 1, 14);
-            if (age >= 23 && age < 23 + segments) { // the eruption
-                steps.get(age - 23).spawn(level, origin, yaw(0), one(scale));
-                if (age % 3 == 0) Fx.sound(level, origin, "block.amethyst_block.resonate", 5, 0.5f + (age - 23) * 0.09f);
-            }
-            if (age == 23 + segments) {
-                for (Vec3 at : impacts) {
-                    Fx.p(level, Fx.BIG_GOLD, at, 12, 0.9, 0);
-                    Fx.p(level, net.minecraft.core.particles.ParticleTypes.END_ROD, at, 14, 0.2, 0.25);
+            double seconds = age / 20.0;
+            for (Layer l : layers) {
+                if (age == l.birth) { // everything unfurls out of the heart of the mechanism
+                    l.model.spawn(level, origin, facing, one(0.02));
+                    l.model.pose(new Vec3(h.x, h.y, h.z), facing, one(0.02), 1, 0);
                 }
-                Fx.sound(level, origin, "entity.generic.explode", 5, 0.5f);
-                sun.spawn(level, sunAt, facing, one(0.05));
-                heart.spawn(level, sunAt.add(behind.x * 0.04, 0, behind.z * 0.04), facing, one(0.05));
-                slabs.spawn(level, origin, yaw(0), one(scale));
-                far.spawn(level, origin, yaw(0), one(scale));
-                Fx.around(level, origin, 48, "aura", Math.max(20, life - 38));
+                if (age == l.birth + 2) place(l, facing, scale, seconds + 0.7, scale, 1, 14);
+                else if (age > l.birth + 16 && age < life && (age + l.birth) % 10 == 0) place(l, facing, scale, seconds + 0.5, scale, 1, 10);
+                else if (age == life + l.birth / 2) l.model.pose(new Vec3(h.x, h.y, h.z), new Quaternionf(facing).rotateZ(2),
+                        one(0.02), 0.05, 12);
             }
-            if (age == 25 + segments) {
-                sun.pose(Vec3.ZERO, facing, one(scale), 1, 12);
-                heart.pose(Vec3.ZERO, new Quaternionf(facing).rotateZ(1), one(scale), 1, 16);
+            if (age % 16 == 0 && age < life) {
+                Fx.sound(level, hub, "block.amethyst_block.resonate", 4, 0.5f);
+                Fx.light(level, origin.add(0, 2, 0), 18);
             }
-            if (age > 50 && age < life && age % 10 == 0) {
-                double t = age / 100.0;
-                sun.pose(Vec3.ZERO, new Quaternionf(facing).rotateZ((float) (t * 0.5)), one(scale * (1 + Math.sin(age * 0.2) * 0.04)), 1, 10);
-                heart.pose(Vec3.ZERO, new Quaternionf(facing).rotateZ((float) (-t * 1.6)), one(scale), 1, 10);
-                slabs.pose(new Vec3(0, (t - 0.5) * 2, 0), yaw((t - 0.5) * 1.3), one(scale), 1, 10);
-                far.pose(new Vec3(0, t - 0.5, 0), yaw(-(t - 0.5) * 0.4), one(scale), 1, 10);
-            }
-            if (age < life) {
-                if (age > 36) {
-                    Vec3 at = origin.add(r.nextGaussian() * 8 * scale, r.nextDouble() * 10 * scale, r.nextGaussian() * 8 * scale);
-                    Fx.p(level, Fx.FADE, at, 3, 1.5, 0);
-                }
-                return true;
-            }
-            int t = age - life; // ribbons burn away from the root outward
-            if (t == 0) {
-                sun.pose(Vec3.ZERO, new Quaternionf(facing).rotateZ(2), one(scale * 0.05), 0.02, 16);
-                heart.pose(Vec3.ZERO, new Quaternionf(facing).rotateZ(-3), one(scale * 0.05), 0.02, 16);
-                floor.pose(Vec3.ZERO, yaw(4), one(scale * 1.8), 0.02, 16);
-                slabs.pose(new Vec3(0, 5, 0), yaw(1.5), one(scale * 1.4), 0.02, 18);
-                far.pose(new Vec3(0, 3, 0), yaw(-0.5), one(scale * 1.2), 0.02, 18);
-            }
-            if (t < segments) steps.get(t).pose(new Vec3(0, 1, 0), yaw(0.05), one(scale), 0.01, 8);
-            if (t >= 9 && t - 9 < segments) steps.get(t - 9).kill();
-            if (t < segments + 14) return true;
-            all.forEach(Model::kill);
+            if (age < life + 22) return true;
+            layers.forEach(l -> l.model.kill());
             ACTIVE.remove(owner);
             return false;
         });
