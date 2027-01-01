@@ -29,6 +29,7 @@ public class GoldGem implements ModInitializer {
             Fx.server = server;
             Data.load(server);
             Fx.command("kill @e[tag=gg_fx]");
+            Fx.command("kill @e[tag=gg_bug]");
             Fx.command("team add gg_mark");
             Fx.command("team modify gg_mark color gold");
             Fx.command("team add gg_shard");
@@ -37,6 +38,7 @@ public class GoldGem implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             server.getPlayerList().getPlayers().forEach(Passives::restore);
             Fx.shutdown();
+            Fx.command("kill @e[tag=gg_bug]");
             Totality.clear();
             Data.save();
         });
@@ -44,6 +46,7 @@ public class GoldGem implements ModInitializer {
             int time = server.getTickCount();
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 if (Passives.isPhasing(p)) continue; // outside reality: nothing changes
+                Bug.tick(p, time);
                 Passives.tick(p, time);
                 Powers.tick(p, time);
                 Ritual.tick(p);
@@ -61,17 +64,21 @@ public class GoldGem implements ModInitializer {
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
                 !Passives.blocksProjectile(entity, source) && !Passives.shielded(entity, source)
+                && !Bug.immune(entity, source)
                 && !(source.getEntity() != null && Totality.frozen(source.getEntity().getUUID())));
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
             if (entity instanceof ServerPlayer p) {
+                if (Bug.save(p, source)) return false;
                 if (Passives.saviour(p, source)) return false;
                 Passives.restore(p); // never respawn stuck as a spectator
                 Powers.stripCompass(p);
+                Bug.strip(p);
             }
             return true;
         });
         ServerLivingEntityEvents.AFTER_DEATH.register(Passives::onDeath);
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> {
+            Bug.remember(entity, source);
             if (!blocked) Passives.onHit(entity, source);
         });
 
@@ -79,6 +86,7 @@ public class GoldGem implements ModInitializer {
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
             if (Totality.frozen(player.getUUID())) return InteractionResult.FAIL;
+            if (player instanceof ServerPlayer p && Bug.refuses(p, p.getItemInHand(hand))) return InteractionResult.FAIL;
             if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND && Gem.isCompass(p.getMainHandItem())) {
                 Powers.openCompass(p);
                 return InteractionResult.SUCCESS;
@@ -125,6 +133,15 @@ public class GoldGem implements ModInitializer {
                             EntityArgument.getPlayer(ctx, "player").getInventory().add(Gem.createShard());
                             return 1;
                         })))
+                .then(Commands.literal("bug").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(Commands.argument("player", EntityArgument.player()).executes(ctx -> {
+                            Bug.give(EntityArgument.getPlayer(ctx, "player"));
+                            return 1;
+                        })))
+                .then(Commands.literal("swarm").then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> {
+                    Bug.fly(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "name"));
+                    return 1;
+                })))
                 .then(Commands.literal("reset").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("player", EntityArgument.player()).executes(ctx -> {
                             Powers.reset(EntityArgument.getPlayer(ctx, "player"));

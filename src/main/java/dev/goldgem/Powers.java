@@ -582,6 +582,8 @@ public final class Powers {
         data.raylerAt = data.blitzAt = data.ladderAt = 0;
         data.saves = 0;
         data.totalityAt = 0;
+        data.lilyAt = data.orchidAt = 0;
+        data.swatterSaves = 0;
         for (Data.Mark m : data.marks.values()) m.markedAt = -MARK_COOLDOWN;
         Data.save();
     }

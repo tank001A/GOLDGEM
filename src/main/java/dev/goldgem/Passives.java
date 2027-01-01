@@ -285,6 +285,14 @@ public final class Passives {
     }
     static boolean isPhasing(ServerPlayer p) { return PHASING.contains(p.getUUID()); }
 
+    /** Lift a player out of reality without any Gold Gem visuals. restore() brings them back. */
+    static void phaseOut(ServerPlayer p) {
+        PHASING.add(p.getUUID());
+        Aura worn = AURAS.get(p.getUUID());
+        if (worn != null) shed(worn);
+        vanish(p, Data.of(p.getUUID()));
+    }
+
     /** Spectator mode removes the whole body, armour and items from everyone else's world. */
     private static void vanish(ServerPlayer p, Data.Holder data) {
         data.phaseMode = p.gameMode.getGameModeForPlayer().name();
@@ -507,6 +515,7 @@ public final class Passives {
         mine.hearts = 0; // hearts and streak never survive death
         mine.streak = 0;
         mine.saves = 0; // Saviour Syndrome refills after a true death
+        mine.swatterSaves = 0;
         Data.save();
         if (!(source.getEntity() instanceof ServerPlayer killer) || killer == victim || !Gem.active(killer)) return;
         Fx.voice(killer);

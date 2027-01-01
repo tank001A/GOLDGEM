@@ -72,3 +72,12 @@ Sheer domes above head height and gentler screen effects. Server line:
 A layered celestial construct replaces the domes, ribbons and scattered pieces. Art: `tools/celestial.py`. Server line:
 
     resource-pack-sha1=d9e0ffa24019f1cfdf12f03f8fe349b91b9f4551
+
+## 2.0.0: Bug Gem
+`/goldgem bug <player>`. Works from anywhere in the inventory; no new resource pack.
+- 60 hearts, Speed I; bees, spiders, cave spiders and the undead cannot hurt the holder.
+- Takes 2x fire, 5x freezing, 100x lava, 800x lightning, 7x from Bane of Arthropods or Smite swords,
+  15x from an enchanted stone sword named "Fly Swatter".
+- Death save is unlimited, but only 4 times against the Fly Swatter (refills after a true death).
+- Lily of the Valley (eat): giant spider or bee hunts your last opponent for 15 s, 90 s cooldown.
+- Blue Orchid (eat): pick a player and fly to them, 2 minute cooldown.
