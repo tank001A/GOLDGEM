@@ -206,7 +206,7 @@ public final class Bug {
         ServerLevel level = p.level();
         Vec3 centre = p.position().add(0, 1, 0);
         burst(level, centre);
-        scuttlers(level, p.position(), 24, 16);
+        scuttlers(level, p.position(), 100, 60);
         Fx.sound(level, centre, "entity.spider.death", 2, 0.5f);
         Fx.sound(level, centre, "block.beehive.exit", 3, 0.6f);
         Passives.phaseOut(p);
@@ -251,24 +251,32 @@ public final class Bug {
         return at;
     }
     private static void scuttlers(ServerLevel level, Vec3 origin, int spiders, int bees) {
+        int total = spiders + bees;
         List<UUID> ids = new ArrayList<>();
         List<Vec3> at = new ArrayList<>(), heading = new ArrayList<>();
-        for (int i = 0; i < spiders + bees; i++) {
-            boolean bee = i >= spiders;
-            Vec3 start = origin.add(RANDOM.nextGaussian() * 0.4, bee ? 1 + RANDOM.nextDouble() : 0.05, RANDOM.nextGaussian() * 0.4);
-            ids.add(summon(level, bee ? "bee" : "cave_spider", start,
-                    "Invulnerable:1b,Silent:1b,attributes:[{id:\"minecraft:scale\",base:0.2}]"));
-            at.add(start);
-            double a = RANDOM.nextDouble() * Math.PI * 2;
-            heading.add(new Vec3(Math.cos(a), 0, Math.sin(a)));
-        }
         Fx.task(age -> {
+            // pour out over a few ticks, mixing spiders and bees, so the server does not stall
+            for (int n = 0; n < total / 5 + 1 && ids.size() < total; n++) {
+                int i = ids.size();
+                boolean bee = (i * bees) % total >= total - bees;
+                Vec3 start = origin.add(RANDOM.nextGaussian() * 0.6, bee ? 0.6 + RANDOM.nextDouble() * 1.8 : 0.05, RANDOM.nextGaussian() * 0.6);
+                UUID id = summon(level, bee ? "bee" : "cave_spider", start,
+                        "Invulnerable:1b,Silent:1b,attributes:[{id:\"minecraft:scale\",base:" + Fx.f(0.16 + RANDOM.nextDouble() * 0.12) + "}]");
+                Fx.command("team join gg_swarm " + id); // no pushing, so no cramming damage to players
+                ids.add(id);
+                at.add(start);
+                double a = RANDOM.nextDouble() * Math.PI * 2;
+                heading.add(new Vec3(Math.cos(a), 0, Math.sin(a)));
+                if (!bee) continue;
+                Fx.p(level, any(), start, 2, 0.1, 0);
+            }
             if (age < 80) {
-                if (age % 2 != 0) return true;
-                for (int i = 0; i < ids.size(); i++) {
+                for (int i = age % 2; i < ids.size(); i += 2) { // half each tick
+                    Entity e = level.getEntity(ids.get(i));
+                    boolean flies = e != null && path(e).equals("bee");
                     Vec3 d = heading.get(i).add(RANDOM.nextGaussian() * 0.6, 0, RANDOM.nextGaussian() * 0.6).normalize();
-                    Vec3 next = at.get(i).add(d.scale(0.55));
-                    next = i >= spiders ? next.add(0, RANDOM.nextGaussian() * 0.25, 0) : ground(level, next);
+                    Vec3 next = at.get(i).add(d.scale(0.6));
+                    next = flies ? next.add(0, RANDOM.nextGaussian() * 0.3, 0) : ground(level, next);
                     if (solid(level, next)) { d = d.scale(-1); next = at.get(i); }
                     heading.set(i, d);
                     at.set(i, next);
@@ -277,8 +285,10 @@ public final class Bug {
                 return true;
             }
             for (int i = 0; i < ids.size(); i++) {
-                Fx.p(level, any(), at.get(i).add(0, 0.15, 0), 8, 0.12, 0);
-                Fx.command("kill " + ids.get(i));
+                Fx.p(level, any(), at.get(i).add(0, 0.15, 0), 6, 0.12, 0);
+                Fx.command("team leave " + ids.get(i));
+                Entity e = level.getEntity(ids.get(i));
+                if (e != null) e.discard();
             }
             return false;
         });
@@ -419,7 +429,7 @@ public final class Bug {
     }
     private static void cloud(ServerLevel level, Vec3 feet) {
         Fx.sound(level, feet, "block.beehive.exit", 3, 0.7f);
-        scuttlers(level, feet, 0, 20);
+        scuttlers(level, feet, 45, 55);
         Fx.task(age -> {
             for (int i = 0; i < 36; i++) {
                 double a = age * 0.45 + i * 0.7, h = (i % 12) * 0.2, r = 0.4 + Math.sin(i + age * 0.3) * 0.5 + age * 0.03;

@@ -31,6 +31,8 @@ public class GoldGem implements ModInitializer {
             Fx.command("kill @e[tag=gg_fx]");
             Fx.command("kill @e[tag=gg_bug]");
             Fx.command("team add gg_mark");
+            Fx.command("team add gg_swarm");
+            Fx.command("team modify gg_swarm collisionRule never");
             Fx.command("team modify gg_mark color gold");
             Fx.command("team add gg_shard");
             Fx.command("team modify gg_shard nametagVisibility never");
